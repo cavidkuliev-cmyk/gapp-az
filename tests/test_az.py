@@ -159,3 +159,19 @@ def test_schema_logo(conn):
     from gapp import web
     html = TestClient(web.app).get("/").text
     assert '"@type": "Organization"' in html and "icon-512.png" in html
+
+
+def test_main_news_pages(conn):
+    from gapp import web
+    now = datetime.now(timezone.utc)
+    ts = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    conn.execute(
+        "INSERT INTO stories(lang, title, slug, rubric, first_at, last_at, source_count, main_source) "
+        "VALUES('ru', 'Большая новость', 'bolshaya', 'obshestvo', ?, ?, 6, 'А')", (ts, ts))
+    conn.commit()
+    client = TestClient(web.app)
+    html = client.get("/glavnoe").text
+    assert "Большая новость" in html and "Горячее" in html
+    assert client.get("/az/esas").status_code == 200
+    assert "Большая новость" in client.get("/rubrika/obshestvo").text
+    assert "/glavnoe" in client.get("/sitemap.xml").text

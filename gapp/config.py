@@ -78,7 +78,10 @@ I18N = {
         "rubrics": RUBRICS, "rubric_names": RUBRIC_NAMES,
         # адреса разделов
         "video": "Видео", "home": "/", "rubric": "/rubrika/", "story": "/novost/", "source": "/istochnik/", "search": "/poisk",
-        "about": "/o-proekte", "rss": "/rss.xml",
+        "about": "/o-proekte", "rss": "/rss.xml", "main_news": "/glavnoe",
+        "hot": "Горячее", "main_news_title": "Главные новости дня: что пишут издания Азербайджана | Gapp.az",
+        "main_news_desc": "Главные новости Азербайджана за сутки: сюжеты, о которых пишет больше всего изданий.",
+        "top_rubric": "Главное в рубрике", "top_all": "Все главные новости",
         # тексты
         "home_title": "Gapp.az: новости Азербайджана из всех изданий",
         "home_desc": "Свежие новости Азербайджана на русском языке из ведущих изданий в одной ленте.",
@@ -106,7 +109,10 @@ I18N = {
         "html_lang": "az", "locale": "az_AZ", "other": "ru",
         "rubrics": RUBRICS_AZ, "rubric_names": dict(RUBRICS_AZ),
         "video": "Video", "home": "/az", "rubric": "/az/rubrika/", "story": "/az/xeber/", "source": "/az/menbe/", "search": "/az/axtar",
-        "about": "/az/haqqinda", "rss": "/az/rss.xml",
+        "about": "/az/haqqinda", "rss": "/az/rss.xml", "main_news": "/az/esas",
+        "hot": "Qaynar", "main_news_title": "Günün əsas xəbərləri: Azərbaycan nəşrləri nə yazır | Gapp.az",
+        "main_news_desc": "Son sutkanın əsas xəbərləri: ən çox nəşrin yazdığı mövzular.",
+        "top_rubric": "Bölmədə əsas", "top_all": "Bütün əsas xəbərlər",
         "home_title": "Gapp.az: bütün nəşrlərdən Azərbaycan xəbərləri",
         "home_desc": "Aparıcı nəşrlərdən ən son Azərbaycan xəbərləri bir lentdə.",
         "rubric_title": "{name}: Azərbaycan xəbərləri | Gapp.az",
