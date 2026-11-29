@@ -153,3 +153,9 @@ def test_icons_and_og_default(conn):
     html = client.get("/").text
     assert 'property="og:image"' in html and "/static/og-default.png" in html
     assert 'name="twitter:card"' in html
+
+
+def test_schema_logo(conn):
+    from gapp import web
+    html = TestClient(web.app).get("/").text
+    assert '"@type": "Organization"' in html and "icon-512.png" in html
