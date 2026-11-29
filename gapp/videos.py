@@ -108,6 +108,7 @@ def due(conn: sqlite3.Connection, now: datetime) -> bool:
 def collect_videos(conn: sqlite3.Connection, client: httpx.Client, now: datetime) -> dict:
     """Обновляет список популярных роликов, не чаще раза в VIDEO_POLL_MINUTES. Без ключа ничего не делает."""
     stats = {"videos": 0, "video_errors": 0}
+    purge_blocked(conn)  # чёрный список действует при каждом обходе, даже если опрос YouTube ещё не пора делать
     if not config.YOUTUBE_API_KEY or not due(conn, now):
         return stats
     conn.execute("INSERT INTO meta(key, value) VALUES('videos_checked', ?) "
