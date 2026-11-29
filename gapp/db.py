@@ -51,6 +51,13 @@ CREATE TABLE IF NOT EXISTS telegram_posted (
     story_id INTEGER PRIMARY KEY,
     posted_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS views (
+    day TEXT NOT NULL,
+    kind TEXT NOT NULL,                  -- site: все страницы, story: одна история (key = id)
+    key INTEGER NOT NULL DEFAULT 0,
+    views INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, kind, key)
+);
 CREATE TABLE IF NOT EXISTS stories (
     id INTEGER PRIMARY KEY,
     slug TEXT NOT NULL,

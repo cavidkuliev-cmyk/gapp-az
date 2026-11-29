@@ -45,6 +45,21 @@ form{margin:0;display:inline}
 {% if switch_off %}<p class="warn">Показ полного текста выключен для всего сайта (переменная GAPP_SHOW_FULL_TEXT).</p>{% endif %}
 </section>
 
+<section id="traffic">
+<h2>Посещаемость</h2>
+<p class="muted">Открытия страниц сайта без роботов, считаются без cookies. За 7 дней: {{ traffic.total }}.</p>
+<table>
+<tr><th>День</th><th>Просмотры</th></tr>
+{% for d in traffic.per_day %}<tr><td>{{ d.day }}</td><td>{{ d.views }}</td></tr>
+{% else %}<tr><td colspan="2">Данных пока нет.</td></tr>{% endfor %}
+</table>
+<h3>Самые читаемые истории (сегодня и вчера)</h3>
+<table>
+{% for s in traffic.stories %}<tr><td><a href="{{ story_path(s) }}">{{ s.title }}</a></td><td>{{ s.views }}</td></tr>
+{% else %}<tr><td>Данных пока нет.</td></tr>{% endfor %}
+</table>
+</section>
+
 <section id="sources">
 <h2>Источники</h2>
 <table>
