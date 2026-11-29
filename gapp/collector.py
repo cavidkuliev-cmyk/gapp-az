@@ -13,7 +13,7 @@ import feedparser
 import httpx
 import yaml
 
-from . import config, db, scrape, videos
+from . import config, db, scrape, telegram, videos
 from .textutil import (
     LANGS,
     canonical_url,
@@ -474,6 +474,10 @@ def collect_once(conn: sqlite3.Connection, client: httpx.Client | None = None) -
             stats.update(videos.collect_videos(conn, client, now_utc()))
         except Exception:  # сбой раздела «Видео» не должен мешать сбору новостей
             log.exception("сбор видео упал")
+        try:
+            stats.update(telegram.post_top_story(conn, client, now_utc()))
+        except Exception:  # сбой Telegram не должен мешать сбору новостей
+            log.exception("публикация в Telegram упала")
     finally:
         if own_client:
             client.close()

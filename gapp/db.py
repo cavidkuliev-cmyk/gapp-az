@@ -47,6 +47,10 @@ CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS telegram_posted (
+    story_id INTEGER PRIMARY KEY,
+    posted_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS stories (
     id INTEGER PRIMARY KEY,
     slug TEXT NOT NULL,
