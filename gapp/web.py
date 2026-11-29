@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exception_handlers import http_exception_handler as default_http_exception_handler
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import admin, config, db, scrape
@@ -20,6 +21,7 @@ BAKU = timezone(timedelta(hours=4))
 PAGE_SIZE = 60
 
 app = FastAPI(title="Gapp.az", docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 app.include_router(admin.router)
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
@@ -271,7 +273,7 @@ def story_page(request: Request, slug_id: str):
             row, blocks = max(candidates, key=lambda c: sum(b["kind"] != "p" for b in c[1]))
             full = {"row": row, "blocks": blocks}
     return render(
-        request, "story.html", item["lang"], story=item, articles=articles, related=related, full=full,
+        request, "story.html", item["lang"], story=item, articles=articles, related=related, full=full, og_image=item["image"] or None,
         indexable=indexable, active_rubric=item["rubric"],
         title=f"{item['title']} | Gapp.az",
         description=item["summary"] or item["title"],
@@ -427,6 +429,11 @@ def bot(request: Request):
         description="GappBot читает открытые RSS-ленты изданий для агрегатора Gapp.az.",
         canonical="/bot",
     )
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return RedirectResponse("/static/icon-512.png", status_code=301)
 
 
 @app.get("/robots.txt", response_class=PlainTextResponse)

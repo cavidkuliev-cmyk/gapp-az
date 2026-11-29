@@ -143,3 +143,13 @@ def test_legacy_urls_return_410(conn):
     assert client.get("/category/mir/").status_code == 410
     assert client.get("/novost/net-takoy-1").status_code == 404
     assert client.get("/neizvestno").status_code == 404
+
+
+def test_icons_and_og_default(conn):
+    from gapp import web
+    client = TestClient(web.app)
+    assert client.get("/static/og-default.png").status_code == 200
+    assert client.get("/favicon.ico", follow_redirects=False).status_code == 301
+    html = client.get("/").text
+    assert 'property="og:image"' in html and "/static/og-default.png" in html
+    assert 'name="twitter:card"' in html
