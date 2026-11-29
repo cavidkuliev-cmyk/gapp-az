@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block head %}<meta property="og:type" content="website">
+<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/", "logo": site_url ~ "/static/icon-512.png", "email": "info@gapp.az"} | tojson }}</script>
 <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "WebSite", "name": "Gapp.az", "url": site_url ~ L.home, "inLanguage": lang, "potentialAction": {"@type": "SearchAction", "target": site_url ~ L.search ~ "?q={q}", "query-input": "required name=q"}} | tojson }}</script>{% endblock %}
 {% block content %}
 <main class="cols">
