@@ -1,7 +1,7 @@
 {% for s in feed %}
 <a class="row" href="{{ story_path(s) }}">
 <time datetime="{{ s.last_at | baku_iso }}">{{ s.last_at | short_time }}</time>
-<span><span class="t">{{ s.title }}</span>
+<span><span class="t">{% if s.hot %}<b class="hot">{{ L.hot }}</b> {% endif %}{{ s.title }}</span>
 <span class="muted">{{ s.main_source }}{% if s.source_count > 1 %} · {{ L.also }} {{ (s.source_count - 1) | sources_label(lang) }}{% endif %}</span></span>
 </a>
 {% else %}

@@ -150,6 +150,16 @@ def iso_ago(**kwargs) -> str:
     return (datetime.now(timezone.utc) - timedelta(**kwargs)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def top_stories(conn, lang: str, rubric: str | None = None, limit: int = 8):
+    """Главное сейчас: сюжеты за сутки, о которых пишут больше всего изданий. hot: 5+ изданий и обновление за последний час."""
+    where, params = "lang = ? AND hidden = 0 AND last_at >= ? AND source_count >= 2", [lang, iso_ago(hours=24)]
+    if rubric:
+        where, params = where + " AND rubric = ?", [*params, rubric]
+    return conn.execute(
+        f"SELECT *, (source_count >= 5 AND last_at >= ?) AS hot FROM stories WHERE {where} "
+        "ORDER BY source_count DESC, last_at DESC LIMIT ?", (iso_ago(hours=1), *params, limit)).fetchall()
+
+
 def story_list(conn, lang: str, rubric: str | None, page: int):
     where, params = "WHERE lang = ? AND hidden = 0", [lang]
     if rubric:
@@ -209,11 +219,7 @@ def source_page(request: Request, lang: str, slug: str, page: int):
 def home_page(request: Request, lang: str, page: int):
     L = config.I18N[lang]
     with db.session() as conn:
-        top = conn.execute(
-            "SELECT * FROM stories WHERE lang = ? AND hidden = 0 AND last_at >= ? AND source_count >= 2 "
-            "ORDER BY source_count DESC, last_at DESC LIMIT 8",
-            (lang, iso_ago(hours=24)),
-        ).fetchall()
+        top = top_stories(conn, lang)
         feed, has_next = story_list(conn, lang, None, page)
         sources = active_sources(conn, lang)
     return render(
@@ -232,8 +238,9 @@ def rubric_page(request: Request, lang: str, slug: str, page: int):
     path = L["rubric"] + slug
     with db.session() as conn:
         feed, has_next = story_list(conn, lang, slug, page)
+        top = top_stories(conn, lang, slug, 5) if page == 1 else []
     return render(
-        request, "list.html", lang, feed=feed, page=page, has_next=has_next, heading=name,
+        request, "list.html", lang, feed=feed, top=top, page=page, has_next=has_next, heading=name,
         base_path=path, active_rubric=slug,
         title=L["rubric_title"].format(name=name), description=L["rubric_desc"].format(name=name),
         canonical=paged(path, page),
@@ -323,6 +330,28 @@ def home(request: Request, page: int = PAGE):
 @app.get("/az", response_class=HTMLResponse)
 def home_az(request: Request, page: int = PAGE):
     return home_page(request, "az", page)
+
+
+def main_news_page(request: Request, lang: str):
+    L = config.I18N[lang]
+    with db.session() as conn:
+        feed = top_stories(conn, lang, None, 30)
+    return render(
+        request, "list.html", lang, feed=feed, page=1, has_next=False, heading=L["top"], intro=L["top_note"],
+        base_path=L["main_news"], title=L["main_news_title"], description=L["main_news_desc"],
+        canonical=L["main_news"],
+        alternates={code: config.I18N[code]["main_news"] for code in config.LANGS},
+    )
+
+
+@app.get("/glavnoe", response_class=HTMLResponse)
+def main_news(request: Request):
+    return main_news_page(request, "ru")
+
+
+@app.get("/az/esas", response_class=HTMLResponse)
+def main_news_az(request: Request):
+    return main_news_page(request, "az")
 
 
 VIDEO_LIMIT = 60
@@ -461,6 +490,7 @@ def sitemap():
     for code in config.LANGS:
         L = config.I18N[code]
         urls.append(f"<url><loc>{config.SITE_URL}{L['home']}</loc></url>")
+        urls.append(f"<url><loc>{config.SITE_URL}{L['main_news']}</loc></url>")
         urls += [f"<url><loc>{config.SITE_URL}{L['rubric']}{slug}</loc></url>" for slug, _ in L["rubrics"]]
         urls += [f"<url><loc>{config.SITE_URL}{escape(s['path'])}</loc></url>" for s in sources_by_lang[code]]
     urls.append(f"<url><loc>{config.SITE_URL}/video</loc></url>")

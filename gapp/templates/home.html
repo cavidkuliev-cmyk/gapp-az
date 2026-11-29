@@ -11,10 +11,11 @@
 {% for s in top %}
 <a class="item" href="{{ story_path(s) }}">
 <span class="muted">{{ L.rubric_names[s.rubric] }}</span>
-<span class="t">{{ s.title }}</span>
+<span class="t">{% if s.hot %}<b class="hot">{{ L.hot }}</b> {% endif %}{{ s.title }}</span>
 <span class="more">{{ s.source_count | sources_label(lang) }}</span>
 </a>
 {% endfor %}
+<a class="more" href="{{ L.main_news }}">{{ L.top_all }} →</a>
 </section>
 {% endif %}
 <section class="feed" aria-label="{{ L.all }}">
