@@ -261,3 +261,18 @@ def test_story_shows_article_with_most_photos(conn):
     conn.commit()
     html = TestClient(app).get(f"/novost/{story['slug']}-{story['id']}").text
     assert "https://r.az/g5.jpg" in html and "https://s.az/img/a.jpg" not in html
+
+
+def test_dedupe_same_photo_in_two_sizes():
+    from gapp import scrape
+    items = [
+        {"type": "image", "url": "https://lent.az/storage/news/2026/n/29/resize/abc123.jpg"},
+        {"type": "image", "url": "https://lent.az/storage/news/2026/n/29/big/abc123.webp"},
+        {"type": "image", "url": "https://x.az/up/photo-300x200.jpg"},
+        {"type": "image", "url": "https://x.az/up/photo.jpg"},
+        {"type": "image", "url": "https://x.az/up/other.jpg"},
+        {"type": "video", "url": "https://www.youtube.com/embed/aaaaaaaaaaa"},
+    ]
+    urls = [m["url"] for m in scrape.dedupe_images(items)]
+    assert urls == ["https://lent.az/storage/news/2026/n/29/big/abc123.webp", "https://x.az/up/photo-300x200.jpg",
+                    "https://x.az/up/other.jpg", "https://www.youtube.com/embed/aaaaaaaaaaa"]

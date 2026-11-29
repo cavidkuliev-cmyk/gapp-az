@@ -124,8 +124,8 @@ def full_blocks(body: str, media: list[dict]) -> list[dict]:
     """Абзацы статьи, между которыми расставлены её фото и видео."""
     paragraphs = [p for p in body.split("\n") if p.strip()]
     # Уже сохранённые вложения тоже чистим: значки, кнопки и реклама не показываются.
-    items = [media_item(m) for m in media
-             if m.get("type") == "video" or not scrape.is_junk_media(m.get("url", ""))]
+    items = [media_item(m) for m in scrape.dedupe_images(
+        [m for m in media if m.get("type") == "video" or not scrape.is_junk_media(m.get("url", ""))])]
     items = items[:scrape.MEDIA_LIMIT]
     images = [m for m in items if m["kind"] == "image"]
     others = [m for m in items if m["kind"] != "image"]

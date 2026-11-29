@@ -374,6 +374,41 @@ def is_junk_media(url: str) -> bool:
 MEDIA_LIMIT = 30
 
 
+_SIZE_DIR = re.compile(r"/(?:resize|resized|thumb|thumbs|small|medium|big|large|original|full|cache)/", re.I)
+_SIZE_SUFFIX = re.compile(r"[-_](?:\d{2,4}x\d{2,4}|small|medium|large|thumb)$", re.I)
+_BIG_HINT = re.compile(r"/(?:big|large|original|full)/", re.I)
+
+
+def _image_key(url: str) -> tuple:
+    parts = urlsplit(url)
+    stem = _SIZE_SUFFIX.sub("", parts.path.rsplit("/", 1)[-1].rsplit(".", 1)[0].lower())
+    return parts.netloc.lower(), _SIZE_DIR.sub("/", parts.path.rsplit("/", 1)[0].lower() + "/"), stem
+
+
+def dedupe_images(items: list[dict]) -> list[dict]:
+    """Одно и то же фото в разных размерах (resize/big, -300x200) оставляем один раз: крупное, на месте первого."""
+    best: dict[tuple, int] = {}
+    for n, item in enumerate(items):
+        if item.get("type") != "image":
+            continue
+        key = _image_key(item["url"])
+        if key not in best:
+            best[key] = n
+        elif _BIG_HINT.search(item["url"]) and not _BIG_HINT.search(items[best[key]]["url"]):
+            best[key] = n
+    first_pos = {}
+    for n, item in enumerate(items):
+        if item.get("type") == "image":
+            first_pos.setdefault(_image_key(item["url"]), n)
+    result = []
+    for n, item in enumerate(items):
+        if item.get("type") != "image":
+            result.append(item)
+        elif n == first_pos[_image_key(item["url"])]:
+            result.append(items[best[_image_key(item["url"])]])
+    return result
+
+
 def _clean_media(found, base_url: str) -> list[dict]:
     """Абсолютные адреса без повторов, значков и рекламы. Сами файлы не скачиваются."""
     result, seen = [], set()
@@ -391,9 +426,7 @@ def _clean_media(found, base_url: str) -> list[dict]:
             continue
         seen.add(url)
         result.append({"type": kind, "url": url})
-        if len(result) >= MEDIA_LIMIT:
-            break
-    return result
+    return dedupe_images(result)[:MEDIA_LIMIT]
 
 
 def _jsonld_media(node: dict):
