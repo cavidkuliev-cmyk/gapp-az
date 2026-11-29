@@ -4,7 +4,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY gapp ./gapp
-COPY sources.yaml .
+COPY sources.yaml video_channels.yaml ./
 RUN useradd -u 10001 -m gapp && mkdir /data && chown gapp /data
 USER gapp
 VOLUME /data
