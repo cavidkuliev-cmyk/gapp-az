@@ -332,6 +332,7 @@ def video_page(request: Request):
         since = iso_ago(hours=config.VIDEO_WINDOW_HOURS)
         rows, from_channels = (conn.execute(
             f"SELECT * FROM videos WHERE hidden = 0 AND {flag} = 1 AND published_at >= ? "
+            "AND channel_id NOT IN (SELECT id FROM video_channels WHERE enabled = 0) "
             "ORDER BY views DESC LIMIT ?", (since, VIDEO_LIMIT)).fetchall()
             for flag in ("popular", "from_channel"))
     return render(

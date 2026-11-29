@@ -178,3 +178,21 @@ def test_video_page_has_two_blocks(conn):
     assert "Популярное в Азербайджане" in page and "Азербайджанские каналы" in page
     popular, channels = page.split("Азербайджанские каналы")
     assert "Мировой хит" in popular and "Xəbər buraxılışı" in channels and "Xəbər buraxılışı" not in popular
+
+
+def test_blocked_channels(tmp_path):
+    import sqlite3
+    from datetime import datetime, timezone
+    from gapp import videos
+    yaml_path = tmp_path / "ch.yaml"
+    yaml_path.write_text("channels:\n  - ANS TV\n  - Meydan TV\nblocked:\n  - Meydan TV\n", encoding="utf-8")
+    assert videos.load_seed_names(yaml_path) == ["ANS TV"]
+    assert videos.load_blocked(yaml_path) == {"meydantv"}
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE videos(id TEXT, channel TEXT)")
+    conn.execute("CREATE TABLE video_channels(id TEXT, title TEXT)")
+    conn.executemany("INSERT INTO videos VALUES(?,?)", [("a", "Meydan TV"), ("b", "ANS TV")])
+    conn.executemany("INSERT INTO video_channels VALUES(?,?)", [("UC1", "meydan  tv"), ("UC2", "ANS TV")])
+    assert videos.purge_blocked(conn, yaml_path) == 1
+    assert [r[0] for r in conn.execute("SELECT id FROM videos")] == ["b"]
+    assert [r[0] for r in conn.execute("SELECT id FROM video_channels")] == ["UC2"]

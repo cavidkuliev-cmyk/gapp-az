@@ -21,7 +21,16 @@ channels:
   - Qafqazinfo
   - Modern.az
   - Lent.az
-  - Meydan TV
-  - Azadlıq Radiosu
   - BBC News Azərbaycanca
   - Sputnik Azərbaycan
+
+# Чёрный список: ролики этих каналов не сохраняются и не показываются, сами каналы не добавляются
+# автоматически. Название сравнивается без учёта регистра и знаков. Список можно дополнять.
+blocked:
+  - Meydan TV
+  - Azadlıq Radiosu
+  - Toplum TV
+  - Kanal 13
+  - Tv Musavat
+  - Musavat TV
+  - Abzas Media
