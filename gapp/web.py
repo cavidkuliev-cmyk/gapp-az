@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import admin, config, db, scrape
+from . import admin, config, db, scrape, views
 from .textutil import slugify
 
 BAKU = timezone(timedelta(hours=4))
@@ -222,6 +222,7 @@ def home_page(request: Request, lang: str, page: int):
         top = top_stories(conn, lang)
         feed, has_next = story_list(conn, lang, None, page)
         sources = active_sources(conn, lang)
+        views.count(conn, request)
     return render(
         request, "home.html", lang, top=top, feed=feed, sources=sources, page=page,
         has_next=has_next, base_path=L["home"], title=L["home_title"], description=L["home_desc"],
@@ -239,6 +240,7 @@ def rubric_page(request: Request, lang: str, slug: str, page: int):
     with db.session() as conn:
         feed, has_next = story_list(conn, lang, slug, page)
         top = top_stories(conn, lang, slug, 5) if page == 1 else []
+        views.count(conn, request)
     return render(
         request, "list.html", lang, feed=feed, top=top, page=page, has_next=has_next, heading=name,
         base_path=path, active_rubric=slug,
@@ -259,6 +261,7 @@ def story_page(request: Request, slug_id: str):
             raise HTTPException(404)
         if request.url.path != story_path(item):
             return RedirectResponse(story_path(item), status_code=301)
+        views.count(conn, request, item["id"])
         articles = conn.execute(
             "SELECT a.*, COALESCE(NULLIF(s.title, ''), s.name) AS source_name, s.show_text "
             "FROM articles a JOIN sources s ON s.id = a.source_id "

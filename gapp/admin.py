@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import config, db
+from . import config, db, views
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -146,7 +146,9 @@ def admin_home(request: Request, q: str = ""):
         video_channels = conn.execute(
             "SELECT c.*, (SELECT COUNT(*) FROM videos v WHERE v.channel_id = c.id) AS videos "
             "FROM video_channels c ORDER BY c.origin, c.title COLLATE NOCASE LIMIT 300").fetchall()
+        traffic = views.report(conn)
     return _page(request, "admin.html", stats=stats, stories=stories, hidden=hidden, q=q, video_channels=video_channels,
+                 traffic=traffic,
                  csrf=_csrf(session), switch_off=not config.SHOW_FULL_TEXT)
 
 

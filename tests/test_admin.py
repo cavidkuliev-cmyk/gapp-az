@@ -121,3 +121,27 @@ def test_video_channel_switch(env):
     assert conn.execute("SELECT enabled FROM video_channels").fetchone()[0] == 0
     client.post("/admin/videochannel/UCabc0000000000000000x/on", data={"csrf": csrf})
     assert conn.execute("SELECT enabled FROM video_channels").fetchone()[0] == 1
+
+
+def test_view_counter(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from gapp import config, db, views, web
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "v.db")
+    conn = db.connect()
+    conn.execute("INSERT INTO stories(lang, title, slug, rubric, first_at, last_at, source_count, main_source) "
+                 "VALUES('ru', 'Т', 'slug', 'politika', '2026-11-29T00:00:00Z', '2026-11-29T00:00:00Z', 3, 'А')")
+    conn.execute("INSERT INTO sources(id, name, site) VALUES(1, 'Источник', 'https://a.az')")
+    conn.execute("INSERT INTO articles(source_id, story_id, url, title, title_hash, published_at, fetched_at) "
+                 "VALUES(1, 1, 'https://a.az/1', 'Т', 'h', '2026-11-29T00:00:00Z', '2026-11-29T00:00:00Z')")
+    conn.commit()
+    conn.close()
+    client = TestClient(web.app)
+    human = {"user-agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/120"}
+    client.get("/novost/slug-1", headers=human)
+    client.get("/novost/slug-1", headers=human)
+    client.get("/novost/slug-1", headers={"user-agent": "Googlebot/2.1"})
+    client.get("/", headers=human)
+    with db.session() as c:
+        report = views.report(c)
+    assert report["total"] == 3                      # две истории и главная; робот не считается
+    assert report["stories"][0]["views"] == 2
