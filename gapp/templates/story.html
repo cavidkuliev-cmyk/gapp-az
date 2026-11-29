@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% block head %}<meta property="og:type" content="article">
-{% if story.image %}<meta property="og:image" content="{{ story.image }}">{% endif %}
 <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "NewsArticle", "headline": story.title, "datePublished": story.first_at | baku_iso, "dateModified": story.last_at | baku_iso, "inLanguage": lang, "mainEntityOfPage": site_url ~ canonical, "publisher": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/"}, "isBasedOn": articles | map(attribute="url") | list} | tojson }}</script>
 <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": L.main, "item": site_url ~ L.home}, {"@type": "ListItem", "position": 2, "name": L.rubric_names[story.rubric], "item": site_url ~ L.rubric ~ story.rubric}]} | tojson }}</script>{% endblock %}
 {% block content %}
