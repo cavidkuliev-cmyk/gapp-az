@@ -36,6 +36,12 @@ ADMIN_PASSWORD = os.environ.get("GAPP_ADMIN_PASSWORD", "")
 # Ключ создаётся в Google Cloud (YouTube Data API v3) и вписывается в .env на сервере.
 YOUTUBE_API_KEY = os.environ.get("GAPP_YOUTUBE_API_KEY", "")
 VIDEO_REGION = os.environ.get("GAPP_VIDEO_REGION", "AZ")
+# Telegram-канал: главные истории публикуются сами. Без токена и канала ничего не происходит.
+TELEGRAM_TOKEN = os.environ.get("GAPP_TELEGRAM_TOKEN", "")
+TELEGRAM_CHANNEL = os.environ.get("GAPP_TELEGRAM_CHANNEL", "")        # например @gappaznews
+TELEGRAM_LANG = os.environ.get("GAPP_TELEGRAM_LANG", "ru")
+TELEGRAM_MIN_SOURCES = int(os.environ.get("GAPP_TELEGRAM_MIN_SOURCES", "4"))
+TELEGRAM_PER_DAY = int(os.environ.get("GAPP_TELEGRAM_PER_DAY", "15"))
 # Как часто обновлять список, минуты. Один запрос стоит 1 единицу из 10 000 в сутки.
 VIDEO_POLL_MINUTES = int(os.environ.get("GAPP_VIDEO_POLL_MINUTES", "60"))
 # В списке показываются ролики, опубликованные не раньше этого числа часов назад.
