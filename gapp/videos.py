@@ -83,6 +83,8 @@ def parse_videos(payload: dict) -> list[dict]:
 
 def save_videos(conn: sqlite3.Connection, videos: list[dict], now: datetime,
                 popular: int = 0, from_channel: int = 0) -> int:
+    blocked = load_blocked()
+    videos = [v for v in videos if _norm(v.get("channel") or "") not in blocked]
     for video in videos:
         conn.execute(
             "INSERT INTO videos(id, title, channel, channel_id, published_at, views, likes, duration, seen_at, "
@@ -159,13 +161,15 @@ def collect_videos(conn: sqlite3.Connection, client: httpx.Client, now: datetime
     stats.update(collect_channels(conn, client, now))
     conn.execute("DELETE FROM videos WHERE published_at < ?", (iso(now - timedelta(days=KEEP_DAYS)),))
     conn.commit()
+    purge_blocked(conn)
     return stats
 
 
 def discover_channels(conn: sqlite3.Connection, found: list[dict], now: datetime) -> None:
     """Каналы азербайджанских роликов из списка популярных запоминаем: их свежие загрузки покажем отдельно."""
+    blocked = load_blocked()
     for video in found:
-        if video["is_az"] and video["channel_id"]:
+        if video["is_az"] and video["channel_id"] and _norm(video["channel"]) not in blocked:
             conn.execute(
                 "INSERT OR IGNORE INTO video_channels(id, title, origin, added_at) VALUES(?, ?, 'auto', ?)",
                 (video["channel_id"], video["channel"], iso(now)),
@@ -189,13 +193,40 @@ def _norm(text: str) -> str:
     return re.sub(r"[\W_]+", "", text.casefold())
 
 
-def load_seed_names(path=None) -> list[str]:
+def _load_yaml(path=None) -> dict:
     try:
         with open(path or CHANNELS_PATH, encoding="utf-8") as fh:
-            data = yaml.safe_load(fh) or {}
+            return yaml.safe_load(fh) or {}
     except FileNotFoundError:
-        return []
-    return [str(name).strip() for name in data.get("channels", []) if str(name).strip()]
+        return {}
+
+
+def load_seed_names(path=None) -> list[str]:
+    blocked = load_blocked(path)
+    names = [str(name).strip() for name in _load_yaml(path).get("channels") or [] if str(name).strip()]
+    return [name for name in names if _norm(name) not in blocked]
+
+
+def load_blocked(path=None) -> set[str]:
+    """Нормализованные названия каналов из чёрного списка."""
+    return {_norm(str(name)) for name in _load_yaml(path).get("blocked") or [] if str(name).strip()}
+
+
+def purge_blocked(conn: sqlite3.Connection, path=None) -> int:
+    """Удаляет ролики и каналы из чёрного списка, в том числе уже сохранённые."""
+    blocked = load_blocked(path)
+    if not blocked:
+        return 0
+    removed = 0
+    for table, column in (("videos", "channel"), ("video_channels", "title")):
+        rows = conn.execute(f"SELECT rowid, {column} FROM {table}").fetchall()
+        ids = [r[0] for r in rows if _norm(r[1] or "") in blocked]
+        for rowid in ids:
+            conn.execute(f"DELETE FROM {table} WHERE rowid = ?", (rowid,))
+        if table == "videos":
+            removed = len(ids)
+    conn.commit()
+    return removed
 
 
 def resolve_seeds(conn: sqlite3.Connection, client: httpx.Client, now: datetime, path=None) -> int:
