@@ -133,3 +133,13 @@ def test_source_pages(conn):
 
     sitemap = client.get("/sitemap.xml").text
     assert "/istochnik/istochnik" in sitemap and "/az/menbe/menbe-1" in sitemap
+
+
+def test_legacy_urls_return_410(conn):
+    from gapp import web
+    client = TestClient(web.app)
+    assert client.get("/stariy-slug-statyi/").status_code == 410
+    assert client.get("/news/12345.html").status_code == 410
+    assert client.get("/category/mir/").status_code == 410
+    assert client.get("/novost/net-takoy-1").status_code == 404
+    assert client.get("/neizvestno").status_code == 404

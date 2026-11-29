@@ -8,6 +8,8 @@ from urllib.parse import urlsplit
 from xml.sax.saxutils import escape
 
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.exception_handlers import http_exception_handler as default_http_exception_handler
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
@@ -322,6 +324,20 @@ def home_az(request: Request, page: int = PAGE):
 
 
 VIDEO_LIMIT = 60
+LEGACY_URL = re.compile(r"^/(?:[^/]+/|.+\.(?:html?|php|aspx?)|(?:category|tag|author|wp-[^/]+|feed|page)/.*)$")
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc: StarletteHTTPException):
+    """Неизвестный адрес старого вида (прежний сайт на этом домене) отдаёт 410: поиск быстрее забывает такие адреса."""
+    if exc.status_code == 404 and LEGACY_URL.match(request.url.path) and "/xeber/" not in request.url.path:
+        body = ('<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex">'
+                '<title>Страница удалена | Gapp.az</title><p>Этой страницы больше нет. '
+                '<a href="/">Перейти на главную</a> · <a href="/az">Ana səhifə</a></p>')
+        return HTMLResponse(body, status_code=410)
+    return await default_http_exception_handler(request, exc)
+
+
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 
