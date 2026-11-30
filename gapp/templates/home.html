@@ -23,6 +23,9 @@
 {% include "_rows.html" %}
 </section>
 <aside class="side" aria-label="{{ L.sources }}">
+{% if popular %}<h2 style="margin:0 0 8px;font-size:15px;text-transform:uppercase">{{ L.most_read }}</h2>
+<ol class="pop">{% for s in popular %}<li><a href="{{ story_path(s) }}">{{ s.title }}</a></li>{% endfor %}</ol>
+{% endif %}
 <h2 style="margin:0 0 8px;font-size:15px;text-transform:uppercase">{{ L.sources }}</h2>
 <ul>{% for src in sources %}<li><a href="{{ src.path }}">{{ src.name }}</a></li>{% endfor %}</ul>
 </aside>
