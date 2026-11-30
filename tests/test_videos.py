@@ -166,18 +166,25 @@ def test_seed_channels_resolved_once_and_uploads_collected(conn, tmp_path):
     assert conn.execute("SELECT from_channel, popular FROM videos").fetchone()[:] == (1, 0)
 
 
-def test_video_page_has_two_blocks(conn):
+def test_video_tabs_and_neighbours(conn):
     now = datetime.now(timezone.utc)
-    videos.save_videos(conn, videos.parse_videos({"items": [api_item("aaaaaaaaaaa", 2, 900, title="Мировой хит")]}),
+    videos.save_videos(conn, videos.parse_videos({"items": [api_item("aaaaaaaaaaa", 2, 900, title="Мировой хит"),
+                                                            api_item("bbbbbbbbbbb", 3, 800, title="Второй хит")]}),
                        now, popular=1)
     videos.save_videos(conn, videos.parse_videos({"items": [
         api_item("ccccccccccc", 2, 700, title="Xəbər buraxılışı", channel="ANS TV")]}), now, from_channel=1)
     conn.commit()
     from gapp.web import app
-    page = TestClient(app).get("/video").text
-    assert "Популярное в Азербайджане" in page and "Азербайджанские каналы" in page
-    popular, channels = page.split("Азербайджанские каналы")
-    assert "Мировой хит" in popular and "Xəbər buraxılışı" in channels and "Xəbər buraxılışı" not in popular
+    client = TestClient(app)
+    popular = client.get("/video").text
+    assert "Мировой хит" in popular and "Xəbər buraxılışı" not in popular
+    assert 'href="/video/channels"' in popular                      # кнопка второго раздела
+    channels = client.get("/video/channels").text
+    assert "Xəbər buraxılışı" in channels and "Мировой хит" not in channels
+    item = client.get("/video/aaaaaaaaaaa").text
+    assert "Другие видео" in item and "Второй хит" in item          # рядом другие ролики того же списка
+    assert "Xəbər buraxılışı" not in item
+    assert "/video/channels" in client.get("/sitemap.xml").text
 
 
 def test_blocked_channels(tmp_path):

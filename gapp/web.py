@@ -375,22 +375,39 @@ async def http_error(request: Request, exc: StarletteHTTPException):
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 
+def video_list(conn, flag: str, limit: int = VIDEO_LIMIT, exclude: str = ""):
+    """Ролики раздела: flag = popular (популярное в Азербайджане) или from_channel (азербайджанские каналы)."""
+    return conn.execute(
+        f"SELECT * FROM videos WHERE hidden = 0 AND {flag} = 1 AND published_at >= ? AND id != ? "
+        "AND channel_id NOT IN (SELECT id FROM video_channels WHERE enabled = 0) "
+        "ORDER BY views DESC LIMIT ?", (iso_ago(hours=config.VIDEO_WINDOW_HOURS), exclude, limit)).fetchall()
+
+
+def video_tab(request: Request, tab: str):
+    flag = "popular" if tab == "popular" else "from_channel"
+    with db.session() as conn:
+        rows = video_list(conn, flag)
+    if tab == "popular":
+        title = "Популярные видео Азербайджана за 24 часа | Gapp.az"
+        description = "Самые популярные ролики YouTube в Азербайджане за последние сутки: свежие видео по числу просмотров."
+        path = "/video"
+    else:
+        title = "Видео азербайджанских каналов за 24 часа | Gapp.az"
+        description = "Новые ролики азербайджанских каналов YouTube за последние сутки, по числу просмотров."
+        path = "/video/channels"
+    return render(request, "video.html", "ru", videos=rows, tab=tab, hours=config.VIDEO_WINDOW_HOURS,
+                  title=title, description=description, canonical=path)
+
+
 @app.get("/video", response_class=HTMLResponse)
 def video_page(request: Request):
     """Популярные видео YouTube в Азербайджане за сутки. Один общий раздел, без деления по языкам."""
-    with db.session() as conn:
-        since = iso_ago(hours=config.VIDEO_WINDOW_HOURS)
-        rows, from_channels = (conn.execute(
-            f"SELECT * FROM videos WHERE hidden = 0 AND {flag} = 1 AND published_at >= ? "
-            "AND channel_id NOT IN (SELECT id FROM video_channels WHERE enabled = 0) "
-            "ORDER BY views DESC LIMIT ?", (since, VIDEO_LIMIT)).fetchall()
-            for flag in ("popular", "from_channel"))
-    return render(
-        request, "video.html", "ru", videos=rows, channel_videos=from_channels, hours=config.VIDEO_WINDOW_HOURS,
-        title="Популярные видео Азербайджана за 24 часа | Gapp.az",
-        description="Самые популярные ролики YouTube в Азербайджане за последние сутки: свежие видео по числу просмотров.",
-        canonical="/video",
-    )
+    return video_tab(request, "popular")
+
+
+@app.get("/video/channels", response_class=HTMLResponse)
+def video_channels_page(request: Request):
+    return video_tab(request, "channels")
 
 
 @app.get("/video/{video_id}", response_class=HTMLResponse)
@@ -399,10 +416,13 @@ def video_item(request: Request, video_id: str):
         raise HTTPException(404)
     with db.session() as conn:
         row = conn.execute("SELECT * FROM videos WHERE id = ? AND hidden = 0", (video_id,)).fetchone()
-    if row is None:
-        raise HTTPException(404)
+        if row is None:
+            raise HTTPException(404)
+        # Рядом показываем другие ролики из того же списка, откуда пришло это видео.
+        tab = "popular" if row["popular"] or not row["from_channel"] else "channels"
+        others = video_list(conn, "popular" if tab == "popular" else "from_channel", 14, video_id)
     return render(
-        request, "video_item.html", "ru", video=row, title=f"{row['title']} | Gapp.az",
+        request, "video_item.html", "ru", video=row, others=others, tab=tab, title=f"{row['title']} | Gapp.az",
         description=f"Видео «{row['title']}», канал {row['channel']}.", canonical=f"/video/{video_id}",
         robots="noindex, follow",
     )
@@ -497,6 +517,7 @@ def sitemap():
         urls += [f"<url><loc>{config.SITE_URL}{L['rubric']}{slug}</loc></url>" for slug, _ in L["rubrics"]]
         urls += [f"<url><loc>{config.SITE_URL}{escape(s['path'])}</loc></url>" for s in sources_by_lang[code]]
     urls.append(f"<url><loc>{config.SITE_URL}/video</loc></url>")
+    urls.append(f"<url><loc>{config.SITE_URL}/video/channels</loc></url>")
     urls += [
         f"<url><loc>{config.SITE_URL}{escape(story_path(r))}</loc><lastmod>{r['last_at']}</lastmod></url>"
         for r in rows
