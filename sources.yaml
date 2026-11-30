@@ -121,6 +121,32 @@ sources:
     lang: az
     site: https://banker.az
     feeds: [https://banker.az/feed/]
+  - name: Axar.az
+    lang: az
+    site: https://axar.az
+    feeds:
+      - url: https://axar.az/
+        type: html
+        pattern: '^/news/[^/]+/[^/]+/?$'
+  - name: SİA
+    lang: az
+    site: https://sia.az
+    feeds:
+      - url: https://sia.az/
+        type: html
+        pattern: '^/az/news/[^/]+/[^/]+/?$'
+  - name: Marja.az
+    lang: az
+    site: https://marja.az
+    feeds:
+      - url: https://marja.az/
+        type: html
+        pattern: '^/\d+/[^/]+/?$'
+  - name: Sonxeber.az
+    lang: az
+    site: https://sonxeber.az
+    feeds:
+      - url: https://sonxeber.az/sitemap.xml
+        type: sitemap
   # Не подключены: Musavat, Metbuat.az, Unikal.az (robots.txt запрещает бота); Caliber.az/az (403);
   # Yeni Sabah, Teleqraf (способ не найден); 1news.az/az (общая карта с русской версией);
-  # Axar.az, SİA, Marja.az, Sonxeber.az (нет RSS, только страницы: отложены).
