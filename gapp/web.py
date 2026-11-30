@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import admin, config, db, scrape, views
+from . import admin, config, db, info, scrape, views
 from .textutil import slugify
 
 BAKU = timezone(timedelta(hours=4))
@@ -139,8 +139,17 @@ def full_blocks(body: str, media: list[dict]) -> list[dict]:
     return blocks + extra
 
 
+def info_strip():
+    """Курс и погода для узкой полоски над лентой; без данных или при сбое базы её просто нет."""
+    try:
+        with db.session() as conn:
+            return info.current(conn)
+    except Exception:
+        return {"rates": None, "weather": None}
+
+
 def render(request: Request, name: str, lang: str = "ru", **ctx) -> HTMLResponse:
-    ctx.update(lang=lang, L=config.I18N[lang])
+    ctx.update(lang=lang, L=config.I18N[lang], strip=info_strip())
     response = templates.TemplateResponse(request, name, ctx)
     response.headers["Cache-Control"] = "public, max-age=60"
     return response
@@ -464,6 +473,33 @@ def search_az(request: Request, q: str = Q):
     return search_page(request, "az", q)
 
 
+def info_page(request: Request, lang: str):
+    L = config.I18N[lang]
+    data = info_strip()
+    weather = data["weather"]
+    days = []
+    for day in (weather or {}).get("forecast", []):
+        date = datetime.strptime(day["date"], "%Y-%m-%d")
+        days.append({**day, "label": f"{L['weekdays'][date.weekday()]} {date.day:02d}.{date.month:02d}",
+                     "text": info.condition(day["symbol"], lang)})
+    return render(
+        request, "info.html", lang, rates=data["rates"], weather=weather, days=days,
+        now_text=info.condition((weather or {}).get("symbol", ""), lang), currencies=info.CURRENCIES,
+        title=L["info_title"], description=L["info_desc"], canonical=L["info"],
+        alternates={code: config.I18N[code]["info"] for code in config.LANGS},
+    )
+
+
+@app.get("/kurs", response_class=HTMLResponse)
+def info_ru(request: Request):
+    return info_page(request, "ru")
+
+
+@app.get("/az/kurs", response_class=HTMLResponse)
+def info_az(request: Request):
+    return info_page(request, "az")
+
+
 @app.get("/o-proekte", response_class=HTMLResponse)
 def about(request: Request):
     return about_page(request, "ru")
@@ -514,6 +550,7 @@ def sitemap():
         L = config.I18N[code]
         urls.append(f"<url><loc>{config.SITE_URL}{L['home']}</loc></url>")
         urls.append(f"<url><loc>{config.SITE_URL}{L['main_news']}</loc></url>")
+        urls.append(f"<url><loc>{config.SITE_URL}{L['info']}</loc></url>")
         urls += [f"<url><loc>{config.SITE_URL}{L['rubric']}{slug}</loc></url>" for slug, _ in L["rubrics"]]
         urls += [f"<url><loc>{config.SITE_URL}{escape(s['path'])}</loc></url>" for s in sources_by_lang[code]]
     urls.append(f"<url><loc>{config.SITE_URL}/video</loc></url>")
