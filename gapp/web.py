@@ -225,15 +225,31 @@ def source_page(request: Request, lang: str, slug: str, page: int):
     )
 
 
+MOST_READ_MIN_VIEWS = 3        # история попадает в блок, только если её открыли хотя бы столько раз
+MOST_READ_MIN_ITEMS = 3        # меньше трёх историй блок не показываем: он ещё ничего не говорит
+
+
+def most_read(conn, lang: str, limit: int = 6):
+    """Самые читаемые истории за последние двое суток по честному счётчику (роботы не входят)."""
+    since = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
+    rows = conn.execute(
+        "SELECT s.*, SUM(v.views) AS reads FROM views v JOIN stories s ON s.id = v.key "
+        "WHERE v.kind = 'story' AND v.day >= ? AND s.lang = ? AND s.hidden = 0 "
+        "GROUP BY s.id HAVING reads >= ? ORDER BY reads DESC, s.last_at DESC LIMIT ?",
+        (since, lang, MOST_READ_MIN_VIEWS, limit)).fetchall()
+    return rows if len(rows) >= MOST_READ_MIN_ITEMS else []
+
+
 def home_page(request: Request, lang: str, page: int):
     L = config.I18N[lang]
     with db.session() as conn:
         top = top_stories(conn, lang)
         feed, has_next = story_list(conn, lang, None, page)
         sources = active_sources(conn, lang)
+        popular = most_read(conn, lang) if page == 1 else []
         views.count(conn, request, section="home")
     return render(
-        request, "home.html", lang, top=top, feed=feed, sources=sources, page=page,
+        request, "home.html", lang, top=top, popular=popular, feed=feed, sources=sources, page=page,
         has_next=has_next, base_path=L["home"], title=L["home_title"], description=L["home_desc"],
         canonical=paged(L["home"], page),
         alternates={code: config.I18N[code]["home"] for code in config.LANGS} if page == 1 else None,
