@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<main class="info">
+<h1>{{ L.info_h }}</h1>
+<h2>{{ L.rates_h }}</h2>
+{% if rates %}
+<p class="muted">{{ L.rates_per }}, {{ L.rates_date }} {{ rates.date[8:] }}.{{ rates.date[5:7] }}.{{ rates.date[:4] }}</p>
+<table>
+{% for code in currencies %}{% if rates.rates[code] %}{% set r = rates.rates[code] %}
+<tr><th scope="row">{{ L.cur[code] }} <span class="muted">{{ code }}</span></th>
+<td class="n">{{ "%.4f"|format(r.value) }}</td>
+<td class="n">{% if r.prev %}{% set d = r.value - r.prev %}{% if d > 0.00005 %}<span class="up">▲ {{ "%.4f"|format(d) }}</span>{% elif d < -0.00005 %}<span class="down">▼ {{ "%.4f"|format(-d) }}</span>{% else %}<span class="muted">=</span>{% endif %}{% endif %}</td></tr>
+{% endif %}{% endfor %}
+</table>
+{% else %}<p>{{ L.no_data }}</p>{% endif %}
+<h2>{{ L.weather_h }}</h2>
+{% if weather %}
+<div class="now">{{ "%+d"|format(weather.temp|round|int) }}° <span class="muted" style="font-size:16px;font-weight:400">{{ now_text }}</span></div>
+<p class="muted">{{ L.wind }} {{ weather.wind }} {{ L.ms }}, {{ L.humidity }} {{ weather.humidity|round|int }}%</p>
+<div class="cards">{% for d in days %}<div><b>{{ d.label }}</b><br>{{ "%+d"|format(d.max|round|int) }}° / {{ "%+d"|format(d.min|round|int) }}°<br><span class="muted">{{ d.text }}</span></div>{% endfor %}</div>
+{% else %}<p>{{ L.no_data }}</p>{% endif %}
+<p class="muted" style="margin-top:14px">{{ L.info_src }}</p>
+</main>
+{% endblock %}
