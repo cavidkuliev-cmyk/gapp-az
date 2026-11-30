@@ -222,7 +222,7 @@ def home_page(request: Request, lang: str, page: int):
         top = top_stories(conn, lang)
         feed, has_next = story_list(conn, lang, None, page)
         sources = active_sources(conn, lang)
-        views.count(conn, request)
+        views.count(conn, request, section="home")
     return render(
         request, "home.html", lang, top=top, feed=feed, sources=sources, page=page,
         has_next=has_next, base_path=L["home"], title=L["home_title"], description=L["home_desc"],
@@ -240,7 +240,7 @@ def rubric_page(request: Request, lang: str, slug: str, page: int):
     with db.session() as conn:
         feed, has_next = story_list(conn, lang, slug, page)
         top = top_stories(conn, lang, slug, 5) if page == 1 else []
-        views.count(conn, request)
+        views.count(conn, request, section="rubric")
     return render(
         request, "list.html", lang, feed=feed, top=top, page=page, has_next=has_next, heading=name,
         base_path=path, active_rubric=slug,

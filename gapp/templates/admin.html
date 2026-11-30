@@ -53,6 +53,17 @@ form{margin:0;display:inline}
 {% for d in traffic.per_day %}<tr><td>{{ d.day }}</td><td>{{ d.views }}</td></tr>
 {% else %}<tr><td colspan="2">Данных пока нет.</td></tr>{% endfor %}
 </table>
+<p class="muted">Сегодня отсеяно как подозрительные (нет языка в заголовках или слишком частые заходы): {{ traffic.suspect }}.</p>
+<h3>Сегодня по разделам</h3>
+<table>
+{% for r in traffic.sections %}<tr><td>{{ {"home": "Главная", "rubric": "Рубрики", "story": "Истории"}.get(r.name, r.name) }}</td><td>{{ r.views }}</td></tr>
+{% else %}<tr><td>Данных пока нет.</td></tr>{% endfor %}
+</table>
+<h3>Сегодня по браузерам</h3>
+<table>
+{% for r in traffic.agents %}<tr><td>{{ r.name }}</td><td>{{ r.views }}</td></tr>
+{% else %}<tr><td>Данных пока нет.</td></tr>{% endfor %}
+</table>
 <h3>Самые читаемые истории (сегодня и вчера)</h3>
 <table>
 {% for s in traffic.stories %}<tr><td><a href="{{ story_path(s) }}">{{ s.title }}</a></td><td>{{ s.views }}</td></tr>

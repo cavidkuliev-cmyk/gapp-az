@@ -136,7 +136,7 @@ def test_view_counter(tmp_path, monkeypatch):
     conn.commit()
     conn.close()
     client = TestClient(web.app)
-    human = {"user-agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/120"}
+    human = {"user-agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/120", "accept-language": "ru"}
     client.get("/novost/slug-1", headers=human)
     client.get("/novost/slug-1", headers=human)
     client.get("/novost/slug-1", headers={"user-agent": "Googlebot/2.1"})
@@ -145,3 +145,21 @@ def test_view_counter(tmp_path, monkeypatch):
         report = views.report(c)
     assert report["total"] == 3                      # две истории и главная; робот не считается
     assert report["stories"][0]["views"] == 2
+
+
+def test_suspect_and_rate_limit(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from gapp import config, db, views, web
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "v2.db")
+    db.connect().close()
+    views._recent.clear()
+    client = TestClient(web.app)
+    ua = {"user-agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/120"}
+    client.get("/", headers=ua)                                    # нет языка: подозрительный
+    for _ in range(views.RATE_LIMIT + 5):
+        client.get("/", headers={**ua, "accept-language": "ru"})   # слишком быстро: часть не считается
+    with db.session() as c:
+        report = views.report(c)
+    assert report["suspect"] >= 6
+    assert report["total"] == views.RATE_LIMIT
+    assert report["agents"][0]["name"] == "Chrome / Windows"
