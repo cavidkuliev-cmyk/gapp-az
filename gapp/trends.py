@@ -201,17 +201,19 @@ def telegram_text(items: list[dict], lang: str) -> str:
 
 
 def post_telegram(conn, client: httpx.Client, now: datetime) -> dict:
-    """Раз в час отправляет список тем в Telegram-канал. Если темы те же, что в прошлый раз, сообщение не шлём."""
+    """Раз в час отправляет в Telegram-канал список новых тем. Тема, которую уже отправляли за последние сутки,
+    повторно не уходит; если новых тем нет, сообщения нет."""
     stats = {"trends_telegram": 0}
     if not (config.TRENDS_TELEGRAM and telegram.enabled()):
         return stats
     row = conn.execute("SELECT value FROM meta WHERE key = 'trends:telegram'").fetchone()
-    last = json.loads(row[0]) if row else {"at": "", "names": []}
+    last = json.loads(row[0]) if row else {"at": "", "sent": {}}
     if last["at"] and last["at"] > iso(now - timedelta(minutes=config.TRENDS_TELEGRAM_MINUTES)):
         return stats
-    items = current(conn, config.TELEGRAM_LANG, now)
-    names = [item["name"] for item in items]
-    if not items or names == last["names"]:
+    day_ago = iso(now - timedelta(hours=config.TRENDS_TELEGRAM_REPEAT_HOURS))
+    sent = {name: at for name, at in last.get("sent", {}).items() if at > day_ago}
+    items = [item for item in current(conn, config.TELEGRAM_LANG, now) if item["name"] not in sent]
+    if not items:
         return stats
     try:
         resp = client.post(f"{telegram.API}/bot{config.TELEGRAM_TOKEN}/sendMessage", json={
@@ -223,9 +225,10 @@ def post_telegram(conn, client: httpx.Client, now: datetime) -> dict:
     if resp.status_code != 200:
         log.warning("тренды в Telegram: HTTP %s", resp.status_code)
         return stats
+    sent.update({item["name"]: iso(now) for item in items})
     conn.execute(
         "INSERT INTO meta(key, value) VALUES('trends:telegram', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        (json.dumps({"at": iso(now), "names": names}, ensure_ascii=False),))
+        (json.dumps({"at": iso(now), "sent": sent}, ensure_ascii=False),))
     conn.commit()
     stats["trends_telegram"] = 1
     return stats

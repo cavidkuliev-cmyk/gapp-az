@@ -96,6 +96,7 @@ def test_trends_go_to_telegram_hourly_only_when_changed(conn, monkeypatch):
         add(conn, n, f"В городе Шуша открыли музей, репортаж {n}", 0.5, later)
     trends.refresh(conn, later)
     assert trends.post_telegram(conn, claude(sent, []), later)["trends_telegram"] == 1 and "Шуша" in sent[1]["body"]["text"]
+    assert "Карабах" not in sent[1]["body"]["text"]          # уже отправленная тема повторно не уходит
     monkeypatch.setattr(config, "TRENDS_TELEGRAM", False)
     assert trends.post_telegram(conn, claude(sent, []), later + timedelta(hours=3))["trends_telegram"] == 0 and len(sent) == 2
 
