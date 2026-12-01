@@ -20,23 +20,45 @@ def iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def title_words(title: str) -> dict[str, tuple[str, str]]:
-    """{ключ: (слово как в заголовке, вид)}; вид: name (с большой буквы не в начале), lower или first."""
-    found: dict[str, tuple[str, str]] = {}
-    for n, word in enumerate(_WORD_RE.findall(title)):
-        norm = _norm(word)
+# Должности и обращения: пишутся с большой буквы, но темой не являются и в имя не входят.
+GENERIC = {_norm(w)[:6] for w in (
+    "президент", "премьер", "министр", "глава", "депутат", "посол", "спикер", "господин", "лидер", "сегодня",
+    "prezident", "nazir", "deputat", "səfir", "spiker", "cənab", "millət", "vəkil", "sədr", "rəhbər", "lider",
+)}
+
+
+def tokens(title: str) -> list[tuple[str, str, int, int]]:
+    """Слова заголовка, годные для счёта: (как написано, ключ, начало, конец)."""
+    found = []
+    for match in _WORD_RE.finditer(title):
+        word, norm = match.group(), _norm(match.group())
         if word.isdigit() or len(norm) < 3 or norm in STOP_WORDS:
             continue
-        kind = "first" if n == 0 else "name" if word[0].isupper() else "lower"
-        key = norm[:6]
-        if key not in found or (kind == "name" and found[key][1] != "name"):
-            found[key] = (word, kind)
+        found.append((word, norm[:6], match.start(), match.end()))
     return found
 
 
+def starts_phrase(title: str, start: int) -> bool:
+    """Слово в начале заголовка или после двоеточия, точки, тире: большая буква там ничего не значит."""
+    return title[:start].rstrip(" «\"“'").endswith((":", ".", "!", "?", "-", "–", "—")) or not title[:start].strip(" «\"“'")
+
+
+def merge_forms(keys: set[str]) -> dict[str, str]:
+    """Короткие слова в разных падежах («трамп», «трампа», «трампу») сводятся к самой короткой форме."""
+    canon: dict[str, str] = {}
+    for key in sorted(keys, key=len):
+        for cut in (1, 2):
+            base = key[:-cut]
+            if len(base) >= 4 and base in keys:
+                canon[key] = canon.get(base, base)
+                break
+    return canon
+
+
 def display_name(forms: Counter) -> str:
-    """Самая короткая форма слова: у русских имён это обычно именительный падеж, у азербайджанских основа."""
-    mixed = [w for w in forms if not w.isupper()] or [w if len(w) <= 4 else w.capitalize() for w in forms]
+    """Самая короткая форма слова: у русских имён это обычно именительный падеж, у азербайджанских основа.
+    Если слово везде пишут заглавными, это сокращение, его не трогаем."""
+    mixed = [w for w in forms if not w.isupper()] or list(forms)
     return min(mixed, key=lambda w: (len(w), -forms.get(w, 0), w))
 
 
@@ -44,51 +66,88 @@ def compute(conn, lang: str, now: datetime) -> list[dict]:
     window, base = config.TREND_WINDOW_HOURS, config.TREND_BASE_HOURS
     edge = iso(now - timedelta(hours=window))
     rows = conn.execute(
-        "SELECT a.title, a.published_at, a.source_id, a.story_id FROM articles a "
+        "SELECT a.id, a.title, a.published_at, a.source_id, a.story_id FROM articles a "
         "JOIN stories s ON s.id = a.story_id WHERE s.lang = ? AND s.hidden = 0 AND a.published_at >= ? "
         "AND a.published_at <= ?", (lang, iso(now - timedelta(hours=window + base)), iso(now))).fetchall()
-    recent, before, names, lowers = Counter(), Counter(), Counter(), Counter()
+    parsed = [(row, tokens(row["title"])) for row in rows]
+    canon = merge_forms({key for _, words in parsed for _, key, _, _ in words})
+    parsed = [(row, [(word, canon.get(key, key), start, end) for word, key, start, end in words])
+              for row, words in parsed]
+    # С большой буквы в середине заголовка: имя. С маленькой: обычное слово. Первое слово ничего не говорит.
+    names, lowers = Counter(), Counter()
+    for row, words in parsed:
+        for key in {k for w, k, start, _ in words if w[0].isupper() and not starts_phrase(row["title"], start)}:
+            names[key] += 1
+        for key in {k for w, k, _, _ in words if w[0].islower()}:
+            lowers[key] += 1
+    recent, before = Counter(), Counter()
     sources: dict[str, set] = {}
+    articles: dict[str, set] = {}
     forms: dict[str, Counter] = {}
     stories: dict[str, Counter] = {}
-    for row in rows:
-        fresh = row["published_at"] >= edge
-        for key, (word, kind) in title_words(row["title"]).items():
-            if kind == "name":
-                names[key] += 1
-            elif kind == "lower":
-                lowers[key] += 1
-            if not fresh:
-                before[key] += 1
-                continue
-            recent[key] += 1
+    phrases: dict[str, dict[tuple, Counter]] = {}
+    for row, words in parsed:
+        keys = {key for _, key, _, _ in words}
+        if row["published_at"] < edge:
+            before.update(keys)
+            continue
+        recent.update(keys)
+        for key in keys:
             sources.setdefault(key, set()).add(row["source_id"])
+            articles.setdefault(key, set()).add(row["id"])
             stories.setdefault(key, Counter())[row["story_id"]] += 1
-            if kind != "lower":
+        for word, key, _, _ in words:
+            if not word[0].islower():
                 forms.setdefault(key, Counter())[word] += 1
+        # Имя целиком: соседние слова с большой буквы («Ильхам Алиев»), должности в имя не входят.
+        runs, run = [], []
+        for word, key, start, end in words:
+            capital = word[0].isupper() and key not in GENERIC and (
+                names[key] or not starts_phrase(row["title"], start))
+            if capital and run and row["title"][run[-1][3]:start] == " ":
+                run.append((word, key, start, end))
+                continue
+            runs.append(run)
+            run = [(word, key, start, end)] if capital else []
+        for run in runs + [run]:
+            parts = [run] if len(run) in (2, 3) else [run[i:i + 2] for i in range(len(run) - 1)]
+            for part in parts:
+                pair, text = tuple(k for _, k, _, _ in part), " ".join(w for w, _, _, _ in part)
+                for key in set(pair):
+                    phrases.setdefault(key, {}).setdefault(pair, Counter())[text] += 1
     scored = []
     for key, count in recent.items():
         expected = before[key] * window / base
         if count < config.TREND_MIN_ARTICLES or len(sources[key]) < 2 or count < 2 * expected:
             continue
         # Только имена и названия: слово, которое в заголовках чаще пишут с маленькой буквы, не подходит.
-        if key not in forms or (lowers[key] and names[key] <= lowers[key]):
+        if key in GENERIC or key not in forms or (lowers[key] and names[key] <= lowers[key]):
             continue
-        scored.append(((count - expected) / (expected + 1) ** 0.5, count, key))
-    best: dict[int, tuple] = {}             # одно событие даёт одну строку, даже если в нём несколько имён
-    for score, count, key in scored:
+        # Слово, которое встречалось с большой буквы в середине заголовка, точно имя: оно идёт раньше остальных.
+        scored.append((names[key] > 0, (count - expected) / (expected + 1) ** 0.5, count, key))
+    picked: list[tuple[float, str, dict]] = []
+    used = set()
+    for _, score, count, key in sorted(scored, reverse=True):
         story_id = stories[key].most_common(1)[0][0]
+        # Одно событие даёт одну строку: тот же сюжет или в основном те же статьи, что у уже выбранной темы.
+        if story_id in used or any(
+                len(articles[key] & articles[other]) >= 0.5 * min(len(articles[key]), len(articles[other]))
+                for _, other, _ in picked):
+            continue
+        used.add(story_id)
         story = conn.execute("SELECT id, slug, title, lang FROM stories WHERE id = ?", (story_id,)).fetchone()
         name = display_name(forms[key])
-        place = story["title"].find(name)   # при равном счёте берём слово, стоящее в заголовке раньше
-        # Слово, которое встречалось с большой буквы в середине заголовка, точно имя: оно важнее первого слова фразы.
-        rank = (names[key] > 0, round(score, 3), count, -(place if place >= 0 else 999))
-        if story_id not in best or rank > best[story_id][0]:
-            prefix = os.path.commonprefix([w for w in forms[key] if not w.isupper()] or [name])
-            best[story_id] = (rank, score, {"name": name, "q": prefix if len(prefix) >= 4 else name, "count": count,
-                                            "sources": len(sources[key]), "story": dict(story)})
-    items = [item for _, _, item in sorted(best.values(), key=lambda row: row[1], reverse=True)]
-    return items[:config.TREND_LIMIT]
+        variants = [name] if name.isupper() else [w for w in forms[key] if not w.isupper()]
+        pair, texts = max(phrases.get(key, {}).items(), key=lambda kv: sum(kv[1].values()), default=(None, Counter()))
+        if pair and sum(texts.values()) >= 0.5 * count:
+            name = min(texts, key=lambda t: (len(t), -texts[t], t))
+            variants = list(texts)
+        prefix = os.path.commonprefix(variants).strip()
+        picked.append((score, key, {"name": name, "q": prefix if len(prefix) >= 4 else name, "count": count,
+                                    "sources": len(sources[key]), "story": dict(story)}))
+        if len(picked) >= config.TREND_LIMIT:
+            break
+    return [item for _, _, item in sorted(picked, key=lambda row: row[0], reverse=True)]
 
 
 def refresh(conn, now: datetime) -> dict:

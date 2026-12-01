@@ -50,6 +50,18 @@ def test_trend_is_a_name_that_spiked(conn):
     assert trends.compute(conn, "az", NOW) == []
 
 
+def test_one_event_one_line_with_full_name(conn):
+    for k in range(1, 13):                                  # фон: имя встречается и в обычные дни
+        add(conn, 1 + k % 5, f"Президент Ильхам Алиев принял посла, встреча номер {k}", 6 + k * 3.5)
+    titles = ["Дональд Трамп назвал Ильхама Алиева великим лидером", "Ильхам Алиев: Трамп - настоящий миротворец",
+              "Президент Ильхам Алиев встретился с Дональдом Трампом", "Ильхам Алиев подарил Дональду Трампу ковёр",
+              "Алиев: Маршрут TRIPP будет реализован", "Президент Ильхам Алиев: TRIPP станет маршрутом мира"]
+    for n, title in enumerate(titles * 2):
+        add(conn, 1 + n % 5, title + (" - подробности" if n >= len(titles) else ""), 1 + n * 0.1)
+    names = [i["name"] for i in trends.compute(conn, "ru", NOW)]
+    assert names == ["Дональд Трамп", "TRIPP"]              # не «Президент», не «Ильхам» и «Трампу» по отдельности
+
+
 def test_trends_live_on_their_own_page_not_on_home(conn):
     from gapp.web import app
     for n in range(1, 6):
