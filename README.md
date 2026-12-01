@@ -92,3 +92,9 @@ Caddy сам получит сертификат HTTPS. Для другого д
 Один раз на сервере: `cd ~/gapp-az && git pull && bash deploy/install-autodeploy.sh`. Дальше каждые 3 минуты сервер сам
 проверяет `main` на GitHub и при новом коде делает `git merge --ff-only` и `docker compose up -d --build`.
 Журнал: `/var/log/gapp-deploy.log`. Выключить: `systemctl disable --now gapp-deploy.timer`.
+
+## Тренд-радар и дайджест дня
+
+Блок «О чём пишут сейчас» на главной: имена и названия, которые за последние 6 часов встречаются в заголовках заметно чаще, чем за предыдущие двое суток. Считает сборщик на каждом обходе по уже собранным заголовкам (`gapp/trends.py`), внешние сервисы не нужны. Настройки: `GAPP_TREND_WINDOW_HOURS`, `GAPP_TREND_BASE_HOURS`, `GAPP_TREND_MIN_ARTICLES`, `GAPP_TREND_LIMIT`.
+
+Дайджест дня (`/daydzhest`, `/az/xulase`, прошлые дни по дате): раз в сутки после 20:00 по Баку (`GAPP_DIGEST_HOUR`) собираются 7 сюжетов, о которых написало больше всего изданий; русский дайджест уходит в Telegram-канал одним сообщением. Если в `.env` на сервере есть строка `ANTHROPIC_API_KEY=...`, к каждому сюжету Claude (`GAPP_DIGEST_MODEL`, по умолчанию `claude-haiku-5-5`) пишет пересказ в одно-два предложения: это два запроса в сутки. Без ключа или при сбое дайджест выходит списком заголовков. Проверка вручную: `docker compose exec collector python -m gapp.digest` (пересобрать за сегодня: `--redo`).

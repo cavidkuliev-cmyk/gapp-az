@@ -4,6 +4,17 @@
 <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "WebSite", "name": "Gapp.az", "url": site_url ~ L.home, "inLanguage": lang, "potentialAction": {"@type": "SearchAction", "target": site_url ~ L.search ~ "?q={q}", "query-input": "required name=q"}} | tojson }}</script>{% endblock %}
 {% block content %}
 <main class="cols">
+{% if trends and page == 1 %}
+<section class="trends" aria-label="{{ L.trends }}">
+<h2 class="tag orange">{{ L.trends }}</h2> <span class="muted">{{ L.trends_note }}</span>
+<div class="tgrid">
+{% for t in trends %}
+<div class="trend"><a class="name" href="{{ L.search }}?q={{ t.q | urlencode }}">{{ t.name }}</a> <span class="muted">{{ t.count | pubs_label(lang) }}</span>
+<a class="t" href="{{ story_path(t.story) }}">{{ t.story.title }}</a></div>
+{% endfor %}
+</div>
+</section>
+{% endif %}
 {% if top and page == 1 %}
 <section class="top" aria-label="{{ L.top }}">
 <h2 class="tag red">{{ L.top }}</h2>
@@ -16,6 +27,7 @@
 </a>
 {% endfor %}
 <a class="more" href="{{ L.main_news }}">{{ L.top_all }} →</a>
+{% if has_digest %}<a class="more" style="display:block;margin-top:8px" href="{{ L.digest }}">{{ L.digest_link }} →</a>{% endif %}
 </section>
 {% endif %}
 <section class="feed" aria-label="{{ L.all }}">

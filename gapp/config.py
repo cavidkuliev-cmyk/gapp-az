@@ -42,6 +42,17 @@ TELEGRAM_CHANNEL = os.environ.get("GAPP_TELEGRAM_CHANNEL", "")        # напр
 TELEGRAM_LANG = os.environ.get("GAPP_TELEGRAM_LANG", "ru")
 TELEGRAM_MIN_SOURCES = int(os.environ.get("GAPP_TELEGRAM_MIN_SOURCES", "4"))
 TELEGRAM_PER_DAY = int(os.environ.get("GAPP_TELEGRAM_PER_DAY", "15"))
+# Тренд-радар «О чём пишут сейчас»: сравниваем последние часы с предыдущим периодом.
+TREND_WINDOW_HOURS = int(os.environ.get("GAPP_TREND_WINDOW_HOURS", "6"))
+TREND_BASE_HOURS = int(os.environ.get("GAPP_TREND_BASE_HOURS", "48"))
+TREND_MIN_ARTICLES = int(os.environ.get("GAPP_TREND_MIN_ARTICLES", "4"))
+TREND_LIMIT = int(os.environ.get("GAPP_TREND_LIMIT", "6"))
+# Дайджест дня: выходит раз в сутки после этого часа по Баку. Пересказы пишет Claude, если на сервере
+# задан ANTHROPIC_API_KEY; без ключа дайджест выходит списком главных сюжетов.
+DIGEST_HOUR = int(os.environ.get("GAPP_DIGEST_HOUR", "20"))
+DIGEST_SIZE = int(os.environ.get("GAPP_DIGEST_SIZE", "7"))
+DIGEST_MODEL = os.environ.get("GAPP_DIGEST_MODEL", "claude-haiku-5-5")
+ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # Как часто обновлять список, минуты. Один запрос стоит 1 единицу из 10 000 в сутки.
 VIDEO_POLL_MINUTES = int(os.environ.get("GAPP_VIDEO_POLL_MINUTES", "60"))
 # В списке показываются ролики, опубликованные не раньше этого числа часов назад.
@@ -89,6 +100,15 @@ I18N = {
         "main_news_desc": "Главные новости Азербайджана за сутки: сюжеты, о которых пишет больше всего изданий.",
         "top_rubric": "Главное в рубрике", "top_all": "Все главные новости",
         "most_read": "Самое читаемое",
+        "trends": "О чём пишут сейчас", "trends_note": "Имена и названия, которые за последние часы стали упоминать заметно чаще",
+        "digest": "/daydzhest", "digest_link": "Дайджест дня", "digest_h": "Главное за день",
+        "digest_title": "Главное за день, {date}: дайджест новостей Азербайджана | Gapp.az",
+        "digest_desc": "Короткая сводка главных новостей Азербайджана за день: события, о которых написало больше всего изданий.",
+        "digest_note_ai": "Пересказы написаны автоматически, с помощью ИИ, по материалам изданий. Подробности по ссылкам.",
+        "digest_note": "Сводка собрана автоматически: это события, о которых за сутки написало больше всего изданий.",
+        "digest_archive": "Прошлые дни", "digest_empty": "Первый дайджест выйдет сегодня вечером.",
+        "months": ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября",
+                   "октября", "ноября", "декабря"],
         "info": "/kurs", "info_link": "Курс и погода", "info_title": "Курс валют ЦБ Азербайджана и погода в Баку | Gapp.az",
         "info_desc": "Официальный курс маната к доллару, евро и рублю и погода в Баку на 5 дней.",
         "info_h": "Курс валют и погода в Баку", "rates_h": "Официальный курс ЦБ Азербайджана", "rates_per": "AZN за 1 единицу",
@@ -129,6 +149,15 @@ I18N = {
         "main_news_desc": "Son sutkanın əsas xəbərləri: ən çox nəşrin yazdığı mövzular.",
         "top_rubric": "Bölmədə əsas", "top_all": "Bütün əsas xəbərlər",
         "most_read": "Ən çox oxunan",
+        "trends": "İndi nədən yazırlar", "trends_note": "Son saatlarda daha tez-tez çəkilən adlar",
+        "digest": "/az/xulase", "digest_link": "Günün xülasəsi", "digest_h": "Günün əsas xəbərləri",
+        "digest_title": "Günün əsas xəbərləri, {date}: Azərbaycan xəbərlərinin xülasəsi | Gapp.az",
+        "digest_desc": "Günün əsas Azərbaycan xəbərlərinin qısa xülasəsi: ən çox nəşrin yazdığı hadisələr.",
+        "digest_note_ai": "Xülasələr nəşrlərin materialları əsasında süni intellekt vasitəsilə avtomatik yazılıb. Ətraflı keçidlərdə.",
+        "digest_note": "Xülasə avtomatik tərtib olunub: bunlar sutka ərzində ən çox nəşrin yazdığı hadisələrdir.",
+        "digest_archive": "Əvvəlki günlər", "digest_empty": "İlk xülasə bu axşam dərc olunacaq.",
+        "months": ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avqust", "sentyabr",
+                   "oktyabr", "noyabr", "dekabr"],
         "info": "/az/kurs", "info_link": "Valyuta və hava", "info_title": "Azərbaycan Mərkəzi Bankının valyuta məzənnələri və Bakıda hava | Gapp.az",
         "info_desc": "Manatın dollara, avroya və rubla rəsmi məzənnəsi və Bakıda 5 günlük hava proqnozu.",
         "info_h": "Valyuta məzənnələri və Bakıda hava", "rates_h": "Azərbaycan Mərkəzi Bankının rəsmi məzənnəsi", "rates_per": "1 vahid üçün AZN",
