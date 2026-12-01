@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import admin, config, db, info, scrape, views
+from . import admin, config, db, digest, info, scrape, trends, views
 from .textutil import slugify
 
 BAKU = timezone(timedelta(hours=4))
@@ -87,6 +87,13 @@ def story_path(story) -> str:
     return f"{config.I18N[story['lang']]['story']}{story['slug']}-{story['id']}"
 
 
+def pubs_label(n: int, lang: str = "ru") -> str:
+    if lang == "az":
+        return f"{n} xəbər"
+    return plural(n, "публикация", "публикации", "публикаций")
+
+
+templates.env.filters["pubs_label"] = pubs_label
 templates.env.filters["short_time"] = short_time
 templates.env.filters["views_label"] = views_label
 templates.env.filters["duration_label"] = duration_label
@@ -382,6 +389,76 @@ def main_news_az(request: Request):
     return main_news_page(request, "az")
 
 
+def trends_page(request: Request, lang: str):
+    """Отдельная страница «О чём пишут сейчас»; на главной этого блока нет."""
+    L = config.I18N[lang]
+    with db.session() as conn:
+        items = trends.current(conn, lang)
+        views.count(conn, request, section="trends")
+    return render(
+        request, "trends.html", lang, trends=items, title=L["trends_title"], description=L["trends_desc"],
+        canonical=L["trends_path"], robots="index, follow" if items else "noindex, follow",
+        alternates={code: config.I18N[code]["trends_path"] for code in config.LANGS},
+    )
+
+
+@app.get("/trendy", response_class=HTMLResponse)
+def trends_ru(request: Request):
+    return trends_page(request, "ru")
+
+
+@app.get("/az/trendler", response_class=HTMLResponse)
+def trends_az(request: Request):
+    return trends_page(request, "az")
+
+
+DIGEST_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def digest_page(request: Request, lang: str, day: str | None = None):
+    """Дайджест дня: свежий по короткому адресу, прошлые по дате."""
+    L = config.I18N[lang]
+    if day and not DIGEST_DAY.match(day):
+        raise HTTPException(404)
+    with db.session() as conn:
+        item = digest.load(conn, lang, day)
+        if item is None and day:
+            raise HTTPException(404)
+        archive = [r["day"] for r in conn.execute(
+            "SELECT day FROM digests WHERE lang = ? ORDER BY day DESC LIMIT 15", (lang,))]
+        views.count(conn, request, section="digest")
+    date = digest.date_label(item["day"], lang) + " " + item["day"][:4] if item else ""
+    path = L["digest"] + (f"/{day}" if day else "")
+    return render(
+        request, "digest.html", lang, digest=item, date=date, archive=[d for d in archive if not item or d != item["day"]],
+        day_label=lambda d: digest.date_label(d, lang),
+        title=L["digest_title"].format(date=date) if item else f"{L['digest_link']} | Gapp.az",
+        description=L["digest_desc"], canonical=path,
+        robots="index, follow, max-image-preview:large" if item else "noindex, follow",
+        alternates=None if day else {code: config.I18N[code]["digest"] for code in config.LANGS},
+    )
+
+
+@app.get("/daydzhest", response_class=HTMLResponse)
+def digest_ru(request: Request):
+    return digest_page(request, "ru")
+
+
+@app.get("/daydzhest/{day}", response_class=HTMLResponse)
+def digest_ru_day(request: Request, day: str):
+    return digest_page(request, "ru", day)
+
+
+@app.get("/az/xulase", response_class=HTMLResponse)
+def digest_az(request: Request):
+    return digest_page(request, "az")
+
+
+@app.get("/az/xulase/{day}", response_class=HTMLResponse)
+def digest_az_day(request: Request, day: str):
+    return digest_page(request, "az", day)
+
+
 VIDEO_LIMIT = 60
 LEGACY_URL = re.compile(r"^/(?:[^/]+/|.+\.(?:html?|php|aspx?)|(?:category|tag|author|wp-[^/]+|feed|page)/.*)$")
 
@@ -567,6 +644,8 @@ def sitemap():
         urls.append(f"<url><loc>{config.SITE_URL}{L['home']}</loc></url>")
         urls.append(f"<url><loc>{config.SITE_URL}{L['main_news']}</loc></url>")
         urls.append(f"<url><loc>{config.SITE_URL}{L['info']}</loc></url>")
+        urls.append(f"<url><loc>{config.SITE_URL}{L['digest']}</loc></url>")
+        urls.append(f"<url><loc>{config.SITE_URL}{L['trends_path']}</loc></url>")
         urls += [f"<url><loc>{config.SITE_URL}{L['rubric']}{slug}</loc></url>" for slug, _ in L["rubrics"]]
         urls += [f"<url><loc>{config.SITE_URL}{escape(s['path'])}</loc></url>" for s in sources_by_lang[code]]
     urls.append(f"<url><loc>{config.SITE_URL}/video</loc></url>")

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<main class="cols">
+<section class="trends" aria-label="{{ L.trends }}">
+<h1 class="tag orange">{{ L.trends }}</h1>
+<p class="muted" style="margin:0 0 8px">{{ L.trends_note }}</p>
+{% if trends %}
+<div class="tgrid">
+{% for t in trends %}
+<div class="trend"><a class="name" href="{{ L.search }}?q={{ t.q | urlencode }}">{{ t.name }}</a> <span class="muted">{{ t.count | pubs_label(lang) }}</span>
+<a class="t" href="{{ story_path(t.story) }}">{{ t.story.title }}</a></div>
+{% endfor %}
+</div>
+{% else %}<p class="muted">{{ L.trends_empty }}</p>{% endif %}
+</section>
+</main>
+{% endblock %}

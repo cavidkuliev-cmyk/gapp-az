@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<main class="cols">
+<article class="story digest">
+<nav class="muted" aria-label="{{ L.crumbs }}"><a href="{{ L.home }}">{{ L.main }}</a> / {{ L.digest_link }}</nav>
+{% if digest %}
+<h1>{{ L.digest_h }}: {{ date }}</h1>
+<ol>
+{% for item in digest["items"] %}
+<li><a href="{{ story_path(item) }}">{{ item.title }}</a>
+{% if item.text %}<p>{{ item.text }}</p>{% endif %}
+<span class="muted">{{ item.sources | sources_label(lang) }}</span></li>
+{% endfor %}
+</ol>
+<p class="muted srcbox">{{ L.digest_note_ai if digest.ai else L.digest_note }}</p>
+{% else %}
+<h1>{{ L.digest_h }}</h1>
+<p class="muted">{{ L.digest_empty }}</p>
+{% endif %}
+{% if archive %}
+<p class="muted" style="margin-top:20px">{{ L.digest_archive }}: {% for d in archive %}<a href="{{ L.digest }}/{{ d }}" style="color:#1a5fd0">{{ day_label(d) }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% endif %}
+</article>
+</main>
+{% endblock %}

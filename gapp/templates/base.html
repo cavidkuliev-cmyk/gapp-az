@@ -39,7 +39,11 @@ a{color:inherit;text-decoration:none}a:hover{color:#1a5fd0}
 .feed{flex:999 1 400px;min-width:0;background:#f6f6f6;padding:16px}
 .side{flex:1 1 220px;max-width:300px;min-width:0;background:#fff;padding:16px}
 .tag{display:inline-block;margin:0 0 8px;padding:4px 8px;color:#fff;font-size:15px;font-weight:700;text-transform:uppercase}
-.tag.red{background:#d93025}.tag.gray{background:#6e6e6e}
+.tag.red{background:#d93025}.tag.gray{background:#6e6e6e}.tag.orange{background:#b45309}
+.trends{flex:1 1 100%;min-width:0;background:#fff;padding:12px 16px 6px}.trends .tag{margin-bottom:4px}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:0 20px}
+.trend{padding:8px 0;border-top:1px solid #e3e3e3}.trend .name{font-weight:700;color:#1a5fd0}.trend .t{display:block;font-size:14px;line-height:1.35}
+.digest ol{margin:0;padding-left:22px}.digest li{margin:0 0 16px}.digest li a{font-size:18px;font-weight:600;line-height:1.3}.digest li p{margin:4px 0 2px;line-height:1.5}.digest li .muted{display:block}
 .muted{color:#5c5c5c;font-size:13px}
 .more{color:#1a5fd0;font-size:13px;font-weight:600}
 .top a.item{display:block;padding:11px 0;border-top:1px solid #e3e3e3}
@@ -117,6 +121,8 @@ a{color:inherit;text-decoration:none}a:hover{color:#1a5fd0}
 <a href="{{ L.about }}#pravo">{{ L.rights }}</a>
 <a href="{{ L.about }}#bot">{{ L.bot }}</a>
 <a href="{{ L.main_news }}">{{ L.top }}</a>
+<a href="{{ L.digest }}">{{ L.digest_link }}</a>
+<a href="{{ L.trends_path }}">{{ L.trends }}</a>
 <a href="{{ L.info }}">{{ L.info_link }}</a>
 <a href="/video">{{ L.video }}</a>
 <a href="{{ L.rss }}">RSS</a>
