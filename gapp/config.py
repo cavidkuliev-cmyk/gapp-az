@@ -47,12 +47,15 @@ TREND_WINDOW_HOURS = int(os.environ.get("GAPP_TREND_WINDOW_HOURS", "6"))
 TREND_BASE_HOURS = int(os.environ.get("GAPP_TREND_BASE_HOURS", "48"))
 TREND_MIN_ARTICLES = int(os.environ.get("GAPP_TREND_MIN_ARTICLES", "4"))
 TREND_LIMIT = int(os.environ.get("GAPP_TREND_LIMIT", "6"))
-# Дайджест дня: выходит раз в сутки после этого часа по Баку. Пересказы пишет Claude, если на сервере
-# задан ANTHROPIC_API_KEY; без ключа дайджест выходит списком главных сюжетов.
+# Дайджест дня: выходит раз в сутки после этого часа по Баку списком главных сюжетов.
 DIGEST_HOUR = int(os.environ.get("GAPP_DIGEST_HOUR", "20"))
 DIGEST_SIZE = int(os.environ.get("GAPP_DIGEST_SIZE", "7"))
 DIGEST_MODEL = os.environ.get("GAPP_DIGEST_MODEL", "claude-haiku-5-5")
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+# Пока дайджест выходит только заголовками и только на сайте. Пересказы ИИ и отправка в Telegram
+# включаются отдельно: GAPP_DIGEST_AI=1 (нужен ещё ключ) и GAPP_DIGEST_TELEGRAM=1.
+DIGEST_AI = os.environ.get("GAPP_DIGEST_AI", "0") in ("1", "true", "yes")
+DIGEST_TELEGRAM = os.environ.get("GAPP_DIGEST_TELEGRAM", "0") in ("1", "true", "yes")
 # Как часто обновлять список, минуты. Один запрос стоит 1 единицу из 10 000 в сутки.
 VIDEO_POLL_MINUTES = int(os.environ.get("GAPP_VIDEO_POLL_MINUTES", "60"))
 # В списке показываются ролики, опубликованные не раньше этого числа часов назад.
@@ -100,6 +103,9 @@ I18N = {
         "main_news_desc": "Главные новости Азербайджана за сутки: сюжеты, о которых пишет больше всего изданий.",
         "top_rubric": "Главное в рубрике", "top_all": "Все главные новости",
         "most_read": "Самое читаемое",
+        "trends_path": "/trendy", "trends_title": "О чём пишут сейчас: темы дня в новостях Азербайджана | Gapp.az",
+        "trends_desc": "Имена и названия, о которых азербайджанские издания за последние часы стали писать заметно чаще.",
+        "trends_empty": "Сейчас заметных всплесков нет. Загляните позже.",
         "trends": "О чём пишут сейчас", "trends_note": "Имена и названия, которые за последние часы стали упоминать заметно чаще",
         "digest": "/daydzhest", "digest_link": "Дайджест дня", "digest_h": "Главное за день",
         "digest_title": "Главное за день, {date}: дайджест новостей Азербайджана | Gapp.az",
@@ -149,6 +155,9 @@ I18N = {
         "main_news_desc": "Son sutkanın əsas xəbərləri: ən çox nəşrin yazdığı mövzular.",
         "top_rubric": "Bölmədə əsas", "top_all": "Bütün əsas xəbərlər",
         "most_read": "Ən çox oxunan",
+        "trends_path": "/az/trendler", "trends_title": "İndi nədən yazırlar: Azərbaycan xəbərlərində günün mövzuları | Gapp.az",
+        "trends_desc": "Azərbaycan nəşrlərinin son saatlarda daha tez-tez yazdığı adlar və mövzular.",
+        "trends_empty": "Hazırda nəzərəçarpan artım yoxdur. Bir az sonra baxın.",
         "trends": "İndi nədən yazırlar", "trends_note": "Son saatlarda daha tez-tez çəkilən adlar",
         "digest": "/az/xulase", "digest_link": "Günün xülasəsi", "digest_h": "Günün əsas xəbərləri",
         "digest_title": "Günün əsas xəbərləri, {date}: Azərbaycan xəbərlərinin xülasəsi | Gapp.az",

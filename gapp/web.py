@@ -254,11 +254,9 @@ def home_page(request: Request, lang: str, page: int):
         feed, has_next = story_list(conn, lang, None, page)
         sources = active_sources(conn, lang)
         popular = most_read(conn, lang) if page == 1 else []
-        hot_topics = trends.current(conn, lang) if page == 1 else []
-        has_digest = page == 1 and digest.load(conn, lang) is not None
         views.count(conn, request, section="home")
     return render(
-        request, "home.html", lang, top=top, popular=popular, trends=hot_topics, has_digest=has_digest, feed=feed, sources=sources, page=page,
+        request, "home.html", lang, top=top, popular=popular, feed=feed, sources=sources, page=page,
         has_next=has_next, base_path=L["home"], title=L["home_title"], description=L["home_desc"],
         canonical=paged(L["home"], page),
         alternates={code: config.I18N[code]["home"] for code in config.LANGS} if page == 1 else None,
@@ -389,6 +387,29 @@ def main_news(request: Request):
 @app.get("/az/esas", response_class=HTMLResponse)
 def main_news_az(request: Request):
     return main_news_page(request, "az")
+
+
+def trends_page(request: Request, lang: str):
+    """Отдельная страница «О чём пишут сейчас»; на главной этого блока нет."""
+    L = config.I18N[lang]
+    with db.session() as conn:
+        items = trends.current(conn, lang)
+        views.count(conn, request, section="trends")
+    return render(
+        request, "trends.html", lang, trends=items, title=L["trends_title"], description=L["trends_desc"],
+        canonical=L["trends_path"], robots="index, follow" if items else "noindex, follow",
+        alternates={code: config.I18N[code]["trends_path"] for code in config.LANGS},
+    )
+
+
+@app.get("/trendy", response_class=HTMLResponse)
+def trends_ru(request: Request):
+    return trends_page(request, "ru")
+
+
+@app.get("/az/trendler", response_class=HTMLResponse)
+def trends_az(request: Request):
+    return trends_page(request, "az")
 
 
 DIGEST_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -624,6 +645,7 @@ def sitemap():
         urls.append(f"<url><loc>{config.SITE_URL}{L['main_news']}</loc></url>")
         urls.append(f"<url><loc>{config.SITE_URL}{L['info']}</loc></url>")
         urls.append(f"<url><loc>{config.SITE_URL}{L['digest']}</loc></url>")
+        urls.append(f"<url><loc>{config.SITE_URL}{L['trends_path']}</loc></url>")
         urls += [f"<url><loc>{config.SITE_URL}{L['rubric']}{slug}</loc></url>" for slug, _ in L["rubrics"]]
         urls += [f"<url><loc>{config.SITE_URL}{escape(s['path'])}</loc></url>" for s in sources_by_lang[code]]
     urls.append(f"<url><loc>{config.SITE_URL}/video</loc></url>")

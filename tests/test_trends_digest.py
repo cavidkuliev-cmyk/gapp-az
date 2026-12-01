@@ -19,6 +19,8 @@ def conn(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "TELEGRAM_TOKEN", "123:SECRETTOKEN")
     monkeypatch.setattr(config, "TELEGRAM_CHANNEL", "@gappaznews")
     monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
+    monkeypatch.setattr(config, "DIGEST_AI", True)
+    monkeypatch.setattr(config, "DIGEST_TELEGRAM", True)
     c = db.connect()
     for n in range(1, 6):
         c.execute("INSERT INTO sources(id, name, site) VALUES(?, ?, ?)", (n, f"Издание {n}", f"https://s{n}.az"))
@@ -48,19 +50,21 @@ def test_trend_is_a_name_that_spiked(conn):
     assert trends.compute(conn, "az", NOW) == []
 
 
-def test_trends_block_on_home(conn):
+def test_trends_live_on_their_own_page_not_on_home(conn):
     from gapp.web import app
     for n in range(1, 6):
         add(conn, n, f"Команда Карабах выиграла матч, отчёт {n}", 1)
     web = TestClient(app)
-    assert "О чём пишут сейчас" not in web.get("/").text     # пока сборщик не посчитал, блока нет
+    assert "Сейчас заметных всплесков нет" in web.get("/trendy").text     # пока сборщик не посчитал
     assert trends.refresh(conn, NOW)["trends"] == 1
-    page = web.get("/").text
-    assert "О чём пишут сейчас" in page and ">Карабах</a>" in page and "5 публикаций" in page
-    assert "İndi nədən yazırlar" not in web.get("/az").text
+    page = web.get("/trendy").text
+    assert ">Карабах</a>" in page and "5 публикаций" in page
+    home = web.get("/").text
+    assert 'class="trends"' not in home and ">Карабах</a>" not in home    # на главной блока нет
+    assert "Hazırda nəzərəçarpan artım yoxdur" in web.get("/az/trendler").text
     conn.execute("UPDATE stories SET hidden = 1")
     conn.commit()
-    assert "О чём пишут сейчас" not in web.get("/").text     # скрытый в админке сюжет не показывается
+    assert ">Карабах</a>" not in web.get("/trendy").text     # скрытый в админке сюжет не показывается
 
 
 def seed_day(conn, now=EVENING, count=4):
@@ -97,7 +101,7 @@ def test_digest_without_key_once_a_day_and_telegram(conn):
     assert "Главное за день: 1 декабря 2026" in page and "Открыт новый завод" in page and "с помощью ИИ" not in page
     assert web.get("/daydzhest/2026-12-01").status_code == 200
     assert web.get("/daydzhest/2026-11-30").status_code == 404 and web.get("/daydzhest/x").status_code == 404
-    assert "Дайджест дня →" in web.get("/").text and "/daydzhest</loc>" in web.get("/sitemap.xml").text
+    assert "Дайджест дня →" not in web.get("/").text and "/daydzhest</loc>" in web.get("/sitemap.xml").text
     assert "noindex" in web.get("/az/xulase").text           # азербайджанского дайджеста ещё нет
 
 
@@ -129,3 +133,13 @@ def test_digest_survives_bad_model_answer(conn, monkeypatch, texts, status):
 def test_no_digest_on_a_quiet_day(conn):
     seed_day(conn, count=2)
     assert digest.run(conn, claude([], []), EVENING) == {"digest": 0, "digest_telegram": 0}
+
+
+def test_by_default_headlines_only_and_site_only(conn, monkeypatch):
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setattr(config, "DIGEST_AI", False)
+    monkeypatch.setattr(config, "DIGEST_TELEGRAM", False)
+    seed_day(conn)
+    sent = []
+    assert digest.run(conn, claude(sent, ["x"] * 4), EVENING) == {"digest": 1, "digest_telegram": 0}
+    assert sent == [] and not digest.load(conn, "ru")["ai"]      # ни Claude, ни Telegram не вызываются

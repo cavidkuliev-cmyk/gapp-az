@@ -1,8 +1,9 @@
 """Дайджест дня: главные сюжеты суток одной сводкой на сайте и в Telegram-канале.
 
 Раз в сутки после GAPP_DIGEST_HOUR (по Баку) сборщик берёт сюжеты, о которых написало больше всего изданий.
-Если на сервере задан ANTHROPIC_API_KEY, к каждому сюжету Claude пишет короткий пересказ своими словами
-(по заголовкам и анонсам изданий). Без ключа или при сбое дайджест выходит без пересказов.
+По умолчанию дайджест состоит только из заголовков и выходит только на сайте. Отдельно включаются:
+GAPP_DIGEST_AI=1 вместе с ANTHROPIC_API_KEY (Claude пишет к каждому сюжету короткий пересказ по заголовкам
+и анонсам изданий) и GAPP_DIGEST_TELEGRAM=1 (русский дайджест уходит в Telegram-канал).
 
 Собрать вручную: python -m gapp.digest (заново за сегодня: --redo).
 """
@@ -45,7 +46,7 @@ def iso(dt: datetime) -> str:
 
 
 def ai_enabled() -> bool:
-    return bool(config.ANTHROPIC_API_KEY)
+    return bool(config.DIGEST_AI and config.ANTHROPIC_API_KEY)
 
 
 def date_label(day: str, lang: str) -> str:
@@ -158,7 +159,7 @@ def telegram_text(digest: dict, with_texts: bool = True) -> str:
 
 def post_telegram(conn, client: httpx.Client, now: datetime) -> bool:
     """Отправляет сегодняшний дайджест в канал один раз."""
-    if not telegram.enabled():
+    if not (config.DIGEST_TELEGRAM and telegram.enabled()):
         return False
     digest = load(conn, config.TELEGRAM_LANG, now.astimezone(TZ).strftime("%Y-%m-%d"))
     if digest is None or digest["telegram_at"] or len(digest["items"]) < MIN_ITEMS:
@@ -204,7 +205,7 @@ def main() -> None:
             state = "нет (мало сюжетов за сутки)" if digest is None else \
                 f"{len(digest['items'])} сюжетов, пересказы ИИ: {'да' if digest['ai'] else 'нет'}"
             print(f"{lang}: {'собран' if made else 'без изменений'}; {state}")
-        print("Ключ Claude API:", "задан" if ai_enabled() else "не задан (дайджест выходит без пересказов)")
+        print("Пересказы ИИ:", "включены" if ai_enabled() else "выключены (дайджест выходит только заголовками)")
 
 
 if __name__ == "__main__":
