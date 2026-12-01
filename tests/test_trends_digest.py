@@ -79,6 +79,27 @@ def test_trends_live_on_their_own_page_not_on_home(conn):
     assert ">Карабах</a>" not in web.get("/trendy").text     # скрытый в админке сюжет не показывается
 
 
+def test_trends_go_to_telegram_hourly_only_when_changed(conn, monkeypatch):
+    for n in range(1, 6):
+        add(conn, n, f"Команда <Карабах> выиграла матч, отчёт {n}", 1)
+    trends.refresh(conn, NOW)
+    sent = []
+    assert trends.post_telegram(conn, claude(sent, []), NOW) == {"trends_telegram": 1}
+    text = sent[0]["body"]["text"]
+    assert "О чём пишут сейчас" in text and "1. <b>Карабах</b> · 5 публикаций" in text
+    assert "&lt;Карабах&gt;" in text and "/novost/" in text and text.endswith("/trendy")
+    assert trends.post_telegram(conn, claude(sent, []), NOW + timedelta(minutes=30))["trends_telegram"] == 0   # рано
+    later = NOW + timedelta(minutes=61)
+    trends.refresh(conn, later)
+    assert trends.post_telegram(conn, claude(sent, []), later)["trends_telegram"] == 0    # темы те же
+    for n in range(1, 6):
+        add(conn, n, f"В городе Шуша открыли музей, репортаж {n}", 0.5, later)
+    trends.refresh(conn, later)
+    assert trends.post_telegram(conn, claude(sent, []), later)["trends_telegram"] == 1 and "Шуша" in sent[1]["body"]["text"]
+    monkeypatch.setattr(config, "TRENDS_TELEGRAM", False)
+    assert trends.post_telegram(conn, claude(sent, []), later + timedelta(hours=3))["trends_telegram"] == 0 and len(sent) == 2
+
+
 def seed_day(conn, now=EVENING, count=4):
     for k in range(count):
         topic = ["Парламент принял бюджет", "Сборная выиграла турнир", "Синоптики обещают снег", "Открыт новый завод"][k]

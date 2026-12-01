@@ -47,6 +47,9 @@ TREND_WINDOW_HOURS = int(os.environ.get("GAPP_TREND_WINDOW_HOURS", "6"))
 TREND_BASE_HOURS = int(os.environ.get("GAPP_TREND_BASE_HOURS", "48"))
 TREND_MIN_ARTICLES = int(os.environ.get("GAPP_TREND_MIN_ARTICLES", "4"))
 TREND_LIMIT = int(os.environ.get("GAPP_TREND_LIMIT", "6"))
+# Список тем уходит в Telegram-канал не чаще раза в это число минут и только если темы изменились.
+TRENDS_TELEGRAM = os.environ.get("GAPP_TRENDS_TELEGRAM", "1") not in ("0", "false", "no", "")
+TRENDS_TELEGRAM_MINUTES = int(os.environ.get("GAPP_TRENDS_TELEGRAM_MINUTES", "60"))
 # Дайджест дня: выходит раз в сутки после этого часа по Баку списком главных сюжетов.
 DIGEST_HOUR = int(os.environ.get("GAPP_DIGEST_HOUR", "20"))
 DIGEST_SIZE = int(os.environ.get("GAPP_DIGEST_SIZE", "7"))
