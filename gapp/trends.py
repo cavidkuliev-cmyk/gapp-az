@@ -7,12 +7,17 @@ import json
 import os.path
 import re
 from collections import Counter
+import logging
 from datetime import datetime, timedelta, timezone
+from html import escape
 
-from . import config
+import httpx
+
+from . import config, telegram
 from .textutil import STOP_WORDS, _norm
 
 _WORD_RE = re.compile(r"[A-Za-zА-Яа-яЁёƏəĞğİıÖöŞşÜüÇç0-9]+")
+log = logging.getLogger("gapp.trends")
 STALE = timedelta(hours=2)      # если сборщик давно не обновлял список, блок не показываем
 
 
@@ -173,3 +178,57 @@ def current(conn, lang: str, now: datetime | None = None) -> list[dict]:
     hidden = {r[0] for r in conn.execute("SELECT id FROM stories WHERE hidden = 1 AND id IN (%s)" % ",".join(
         str(int(i["story"]["id"])) for i in data["items"]))} if data["items"] else set()
     return [i for i in data["items"] if i["story"]["id"] not in hidden]
+
+
+def _pubs(n: int, lang: str) -> str:
+    if lang == "az":
+        return f"{n} xəbər"
+    if n % 10 == 1 and n % 100 != 11:
+        return f"{n} публикация"
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return f"{n} публикации"
+    return f"{n} публикаций"
+
+
+def telegram_text(items: list[dict], lang: str) -> str:
+    L = config.I18N[lang]
+    lines = [f"<b>{escape(L['trends'])}</b>"]
+    for n, item in enumerate(items, 1):
+        lines.append(f"\n{n}. <b>{escape(item['name'])}</b> · {_pubs(item['count'], lang)}\n"
+                     f"<a href=\"{telegram.story_url(item['story'])}\">{escape(item['story']['title'])}</a>")
+    lines.append(f"\n{config.SITE_URL}{L['trends_path']}")
+    return "\n".join(lines)
+
+
+def post_telegram(conn, client: httpx.Client, now: datetime) -> dict:
+    """Раз в час отправляет в Telegram-канал список новых тем. Тема, которую уже отправляли за последние сутки,
+    повторно не уходит; если новых тем нет, сообщения нет."""
+    stats = {"trends_telegram": 0}
+    if not (config.TRENDS_TELEGRAM and telegram.enabled()):
+        return stats
+    row = conn.execute("SELECT value FROM meta WHERE key = 'trends:telegram'").fetchone()
+    last = json.loads(row[0]) if row else {"at": "", "sent": {}}
+    if last["at"] and last["at"] > iso(now - timedelta(minutes=config.TRENDS_TELEGRAM_MINUTES)):
+        return stats
+    day_ago = iso(now - timedelta(hours=config.TRENDS_TELEGRAM_REPEAT_HOURS))
+    sent = {name: at for name, at in last.get("sent", {}).items() if at > day_ago}
+    items = [item for item in current(conn, config.TELEGRAM_LANG, now) if item["name"] not in sent]
+    if not items:
+        return stats
+    try:
+        resp = client.post(f"{telegram.API}/bot{config.TELEGRAM_TOKEN}/sendMessage", json={
+            "chat_id": config.TELEGRAM_CHANNEL, "text": telegram_text(items, config.TELEGRAM_LANG),
+            "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}})
+    except httpx.HTTPError as exc:
+        log.warning("тренды в Telegram: %s", type(exc).__name__)
+        return stats
+    if resp.status_code != 200:
+        log.warning("тренды в Telegram: HTTP %s", resp.status_code)
+        return stats
+    sent.update({item["name"]: iso(now) for item in items})
+    conn.execute(
+        "INSERT INTO meta(key, value) VALUES('trends:telegram', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (json.dumps({"at": iso(now), "sent": sent}, ensure_ascii=False),))
+    conn.commit()
+    stats["trends_telegram"] = 1
+    return stats

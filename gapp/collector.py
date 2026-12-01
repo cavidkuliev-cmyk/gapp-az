@@ -484,6 +484,7 @@ def collect_once(conn: sqlite3.Connection, client: httpx.Client | None = None) -
             log.exception("публикация в Telegram упала")
         try:
             stats.update(trends.refresh(conn, now_utc()))
+            stats.update(trends.post_telegram(conn, client, now_utc()))
         except Exception:  # сбой тренд-радара не должен мешать сбору новостей
             log.exception("тренд-радар упал")
         try:
