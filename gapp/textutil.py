@@ -173,3 +173,75 @@ def slugify(title: str, limit: int = 70) -> str:
     if len(slug) > limit:
         slug = slug[:limit].rsplit("-", 1)[0]
     return slug or "novost"
+
+
+# Строки, которые сайты вставляют в текст статьи, но к самой статье они не относятся.
+_JUNK_PARA = [re.compile(p, re.I) for p in (
+    r"^(читайте|смотрите)\s+(также|ещё|еще|нас|новости)\b",
+    r"^(həmçinin|hemcinin|ətraflı|etrafli)\s+(oxu|bax)",
+    r"^(oxu|bax|читать|read more)\s*[:：]",
+    r"подписывайтесь|подпишитесь|присоединяйтесь к нам|abunə ol|abune ol|bizi\s+.{0,40}izləyin|"
+    r"(telegram|телеграм|whatsapp|instagram|youtube)[- ]?(канал|kanal|səhifə)",
+    r"^(фото|видео|foto|video|photo|fotolar|источник фото|фотограф|fotoqraf)\s*[:：/]",
+    r"^©",
+    r"^(автор|авторы|müəllif|muellif|redaktor|редактор|author)\s*:?\s*$",
+    r"^(реклама|reklam|advertisement|sponsored)\s*:?\s*$",
+    r"^(поделиться|paylaş|share)\b",
+    r"^(автор|müəllif|muellif|author)\s*:\s*\S",
+    r"^(информационная поддержка|informasiya dəstəyi|media dəstəyi)",
+)]
+# Подпись WordPress в ленте: «Сообщение … появились сначала на Зеркало.az.», «The post … appeared first on …».
+_JUNK_ANYWHERE = re.compile(
+    r"(появил[аио]?с[ья]|appeared)\s+(сначала|first)\s+(на|on)\s|https?://t\.co/|pic\.twitter\.com", re.I)
+_TWEET_SIGNATURE = re.compile(r"^[—–-]\s*.{0,80}\(@\w+\)")
+_DOMAIN = re.compile(r"\b[\w-]+\.(?:az|com|ru|net|org|info|news|tv)\b", re.I)
+_END_PUNCT = tuple(".!?…»\"”):;")
+_AUTHOR_WORD = re.compile(r"^(автор|müəllif|muellif|author)\s*:?\s*$", re.I)
+
+
+def is_junk_paragraph(text: str) -> bool:
+    """Подпись, реклама, «читайте также», приглашение в соцсети, а не текст статьи."""
+    text = text.strip()
+    if not any(ch.isalnum() for ch in text):  # разделители «***», «---»
+        return True
+    if _JUNK_ANYWHERE.search(text) or _TWEET_SIGNATURE.search(text):
+        return True
+    if len(text) > 160:
+        return False
+    if any(p.search(text) for p in _JUNK_PARA):
+        return True
+    # Короткая строка с адресом сайта и без точки: «İş elanları - azvak.az», «Фото: Oxu.az».
+    return len(text.split()) <= 8 and bool(_DOMAIN.search(text)) and not text.endswith(_END_PUNCT)
+
+
+def _is_tail_word(text: str) -> bool:
+    """Одно-три слова без знака в конце: имя автора или обрывок меню под статьёй."""
+    words = text.split()
+    return len(words) <= 3 and not text.endswith(_END_PUNCT) and not any(ch.isdigit() for ch in text)
+
+
+def clean_paragraphs(paragraphs: list[str], title: str = "") -> list[str]:
+    """Абзацы статьи без лишнего: подписей, рекламы, ссылок на соцсети, повторов и заголовка."""
+    result: list[str] = []
+    skip_next = False
+    for para in paragraphs:
+        para = para.strip()
+        if not para:
+            continue
+        if skip_next:  # имя после отдельной строки «Автор»
+            skip_next = False
+            if _is_tail_word(para):
+                continue
+        if _AUTHOR_WORD.match(para):
+            skip_next = True
+            continue
+        if is_junk_paragraph(para) or (result and para == result[-1] and len(para) < 60):
+            continue
+        if not result and title and _norm(para).strip(" .") == _norm(title).strip(" ."):
+            continue  # первый абзац повторяет заголовок
+        result.append(para)
+    # Хвост из одиночных слов после текста: автор («Əli Babayev»), рубрика («Mətləb»).
+    for _ in range(2):
+        if len(result) > 1 and _is_tail_word(result[-1]):
+            result.pop()
+    return result

@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import admin, config, db, digest, info, scrape, trends, views
+from . import admin, config, db, digest, info, scrape, textutil, trends, views
 from .textutil import slugify
 
 BAKU = timezone(timedelta(hours=4))
@@ -131,7 +131,8 @@ def media_item(item: dict) -> dict:
 
 def full_blocks(body: str, media: list[dict]) -> list[dict]:
     """Абзацы статьи, между которыми расставлены её фото и видео."""
-    paragraphs = [p for p in body.split("\n") if p.strip()]
+    # Уже сохранённые тексты тоже чистим: подписи, реклама, «читайте также» не показываются.
+    paragraphs = textutil.clean_paragraphs(body.split("\n"))
     # Уже сохранённые вложения тоже чистим: значки, кнопки и реклама не показываются.
     items = [media_item(m) for m in scrape.dedupe_images(
         [m for m in media if m.get("type") == "video" or not scrape.is_junk_media(m.get("url", ""))])]
