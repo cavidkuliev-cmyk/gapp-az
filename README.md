@@ -80,7 +80,7 @@ Caddy сам получит сертификат HTTPS. Для другого д
 
 ## Google Analytics
 
-Счётчик Google Analytics 4 стоит в `<head>` всех страниц сайта, кроме админки. ID потока задан в `docker-compose.yml` (`G-1V47VGYJGG`). Другой ID: строка `GAPP_GA_ID=G-XXXXXXXXXX` в `.env` на сервере. Выключить: строка `GAPP_GA_ID=` (пусто). После правки `docker compose up -d`.
+Счётчик Google Analytics 4 стоит в `<head>` всех страниц сайта, кроме админки. ID потока задан в `docker-compose.yml` (`G-0PL703YY34`). Другой ID: строка `GAPP_GA_ID=G-XXXXXXXXXX` в `.env` на сервере. Выключить: строка `GAPP_GA_ID=` (пусто). После правки `docker compose up -d`.
 
 ## Админка
 

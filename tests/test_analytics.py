@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from gapp import config, db
 
-GA = "G-1V47VGYJGG"
+GA = "G-0PL703YY34"
 PAGES = ["/", "/az", "/o-proekte", "/video", "/poisk?q=test"]
 
 
@@ -18,7 +18,7 @@ def client(tmp_path, monkeypatch):
 
 
 def test_clean_ga_id():
-    assert config.clean_ga_id(" G-1V47VGYJGG ") == GA
+    assert config.clean_ga_id(" G-0PL703YY34 ") == GA
     assert config.clean_ga_id("") == ""
     assert config.clean_ga_id("GTM-ABC123") == ""
     assert config.clean_ga_id("G-1');alert(1);//") == ""

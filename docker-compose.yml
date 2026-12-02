@@ -6,7 +6,7 @@ services:
       GAPP_SITE_URL: https://${GAPP_DOMAIN:-gapp.az}
       GAPP_ADMIN_PASSWORD: ${GAPP_ADMIN_PASSWORD:-}
       # Google Analytics 4. Чтобы выключить, в .env строка GAPP_GA_ID= (пусто).
-      GAPP_GA_ID: ${GAPP_GA_ID-G-1V47VGYJGG}
+      GAPP_GA_ID: ${GAPP_GA_ID-G-0PL703YY34}
     volumes:
       - data:/data
   collector:
