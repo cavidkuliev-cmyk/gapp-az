@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
-from .textutil import clean_text, make_summary
+from .textutil import clean_paragraphs, clean_text, make_summary
 
 _NS_NEWS = "{http://www.google.com/schemas/sitemap-news/0.9}"
 _NS_IMAGE = "{http://www.google.com/schemas/sitemap-image/1.1}"
@@ -272,6 +272,8 @@ class _BodyParser(HTMLParser):
         self._next = 0
         self._skip = 0
         self._para: list[str] | None = None
+        self.seq = 0                             # сколько абзацев уже прочитано
+        self.last_seq: dict[int, int] = {}       # блок -> номер его последнего абзаца
 
     def _block(self) -> int:
         for tag, block in reversed(self.stack):
@@ -284,7 +286,7 @@ class _BodyParser(HTMLParser):
                 (".jpg", ".jpeg", ".png", ".webp", ".avif")):
             return  # картинка-ссылка на другую страницу: карточка соседней новости
         if url and not self._chrome:
-            self.media.append((self._block(), kind, url.strip()))
+            self.media.append((self._block(), kind, url.strip(), self.seq))
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -328,7 +330,9 @@ class _BodyParser(HTMLParser):
         if self._para is not None:
             text = clean_text("".join(self._para))
             if len(text) >= 2:
+                self.seq += 1
                 self.blocks.setdefault(self._block(), []).append(text)
+                self.last_seq[self._block()] = self.seq
         self._para = None
 
     def handle_endtag(self, tag):
@@ -365,24 +369,36 @@ _VIDEO_EXT = (".mp4", ".webm", ".m3u8", ".mov")
 _JUNK_MEDIA = re.compile(
     r"logo|icon|avatar|sprite|banner|pixel|spacer|blank|emoji|counter|/ads?/|/adv/|advert|reklam|"
     r"share|_btn|btn_|button|print|whatsapp|telegram|facebook|twitter|social|rss|arrow|bullet|"
-    r"placeholder|loading|loader|noimage|no-image|default[-_.]", re.I)
+    r"placeholder|loading|loader|noimage|no-image|default[-_.]|/bnrs?/|/banners?/|/authors?/|/assets/images/|"
+    r"(?<!\d)(?:300x250|300x600|728x90|970x90|970x250|240x400|160x600|468x60|320x50|320x100)(?!\d)", re.I)
 
 
 def is_junk_media(url: str) -> bool:
-    """Значки, кнопки «поделиться», реклама: не фото статьи."""
+    """Значки, кнопки «поделиться», реклама, фото авторов: не фото статьи."""
     return bool(_JUNK_MEDIA.search(url))
 MEDIA_LIMIT = 30
 
 
-_SIZE_DIR = re.compile(r"/(?:resize|resized|thumb|thumbs|small|medium|big|large|original|full|cache)/", re.I)
-_SIZE_SUFFIX = re.compile(r"[-_](?:\d{2,4}x\d{2,4}|small|medium|large|thumb)$", re.I)
-_BIG_HINT = re.compile(r"/(?:big|large|original|full)/", re.I)
+# Папки с размерами одного и того же фото: /resize/, /thumbs/large/, /thumbnail/cover/, /250/, /660x390/.
+_SIZE_SEGMENT = re.compile(
+    r"(?:resize|resized|thumb|thumbs|thumbnail|thumbnails|small|medium|big|large|original|full|cache|"
+    r"aspect|cover|crop|cropped|preview|mobile|desktop|[wh]\d{2,4}|\d{2,4}x\d{2,4}|\d{2,4}x|x\d{2,4})$", re.I)
+_SIZE_SUFFIX = re.compile(r"(?:[-_](?:\d{2,4}x\d{2,4}|small|medium|large|thumb)|:\d{2,4})$", re.I)
+_BIG_HINT = re.compile(r"/(?:big|large|original|full|cover)/", re.I)
+
+
+def _size_segment(seg: str) -> bool:
+    if _SIZE_SEGMENT.fullmatch(seg):
+        return True
+    # Ширина в пикселях (250, 1200), но не год (2026) и не день или месяц (02, 12).
+    return seg.isdigit() and len(seg) in (3, 4) and not re.fullmatch(r"(?:19|20)\d\d", seg)
 
 
 def _image_key(url: str) -> tuple:
     parts = urlsplit(url)
-    stem = _SIZE_SUFFIX.sub("", parts.path.rsplit("/", 1)[-1].rsplit(".", 1)[0].lower())
-    return parts.netloc.lower(), _SIZE_DIR.sub("/", parts.path.rsplit("/", 1)[0].lower() + "/"), stem
+    folder, _, name = parts.path.lower().rpartition("/")
+    stem = _SIZE_SUFFIX.sub("", name.rsplit(".", 1)[0])
+    return parts.netloc.lower(), "/".join(s for s in folder.split("/") if s and not _size_segment(s)), stem
 
 
 def dedupe_images(items: list[dict]) -> list[dict]:
@@ -487,7 +503,21 @@ def article_content(html: str, base_url: str = "", limit: int = 30000) -> tuple[
                 block = parser.parents.get(block, 0)
             return False
 
-        found.extend((kind, url) for block, kind, url in parser.media if inside(block))
+        def under_text(block: int) -> bool:
+            while block:
+                if block == best:
+                    return True
+                block = parser.parents.get(block, 0)
+            return False
+
+        # После конца текста вне блока статьи часто идёт лента карточек «другие новости»:
+        # если там три фото и больше, это не фото статьи, а одно-два фото оставляем.
+        text_end = parser.last_seq.get(best, 0)
+        ours = [(kind, url, seq >= text_end and not under_text(block))
+                for block, kind, url, seq in parser.media if inside(block)]
+        cards = sum(1 for kind, _, after in ours if after and kind == "image") >= 3
+        found.extend((kind, url) for kind, url, after in ours if not (cards and after))
+    text = "\n".join(clean_paragraphs(text.split("\n"), meta.meta.get("og:title") or meta.title))
     if len(text) < 200:
         return "", []
     return text[:limit], _clean_media(found, base_url)
@@ -519,7 +549,7 @@ def feed_body(value: str | None, limit: int = 30000) -> str:
         paras = [clean_text(part) for part in re.split(r"</p\s*>|<br\s*/?>\s*<br\s*/?>", value, flags=re.I)]
     else:
         paras = [clean_text(part) for part in re.split(r"(?:\r?\n)+", value)]
-    text = "\n".join(part for part in paras if part)
+    text = "\n".join(clean_paragraphs(paras))
     return text[:limit] if len(text) >= 200 else ""
 
 

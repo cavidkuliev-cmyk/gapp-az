@@ -385,9 +385,13 @@ def fill_bodies(conn, client, robots, now: datetime) -> dict:
             pass
         finally:
             time.sleep(1)
+        # При повторном запросе (python -m gapp.refetch_bodies) неудача не стирает уже сохранённый текст.
         conn.execute(
-            "UPDATE articles SET body = ?, body_status = ?, media = ? WHERE id = ?",
-            (body, status, json.dumps(media, ensure_ascii=False), row["id"]),
+            "UPDATE articles SET "
+            "body_status = CASE WHEN :body = '' AND body != '' THEN 'page' ELSE :status END, "
+            "media = CASE WHEN :body != '' OR body = '' THEN :media ELSE media END, "
+            "body = CASE WHEN :body != '' OR body = '' THEN :body ELSE body END WHERE id = :id",
+            {"body": body, "status": status, "media": json.dumps(media, ensure_ascii=False), "id": row["id"]},
         )
         stats["body_saved" if body else "body_failed"] += 1
     conn.commit()
