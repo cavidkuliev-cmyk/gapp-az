@@ -202,6 +202,8 @@ _AUTHOR_WORD = re.compile(r"^(автор|müəllif|muellif|author)\s*:?\s*$", re
 def is_junk_paragraph(text: str) -> bool:
     """Подпись, реклама, «читайте также», приглашение в соцсети, а не текст статьи."""
     text = text.strip()
+    if not any(ch.isalnum() for ch in text):  # разделители «***», «---»
+        return True
     if _JUNK_ANYWHERE.search(text) or _TWEET_SIGNATURE.search(text):
         return True
     if len(text) > 160:

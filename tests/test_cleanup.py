@@ -24,6 +24,8 @@ def test_junk_lines_from_real_sources():
         "Подписывайтесь на наш канал в WhatsApp, и будьте в курсе главных новостей!",    # Trend
         "Информационная поддержка — Trend.Az, Day.Az, Milli.Az",
         "Автор: Тофик Аббасов, главный редактор Day.Az",                                  # Day.az
+        "İnformasiya dəstəyi - Trend.Az, Day.Az, Milli.Az",                               # Milli.az
+        "***",                                                                            # APA
     ]
     for line in junk:
         assert is_junk_paragraph(line), line
