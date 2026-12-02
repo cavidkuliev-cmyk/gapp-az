@@ -78,6 +78,10 @@ Caddy сам получит сертификат HTTPS. Для другого д
 
 Сводка по источникам: `docker compose exec collector python -m gapp.body_stats`.
 
+## Google Analytics
+
+Счётчик Google Analytics 4 стоит в `<head>` всех страниц сайта, кроме админки. ID потока задан в `docker-compose.yml` (`G-1V47VGYJGG`). Другой ID: строка `GAPP_GA_ID=G-XXXXXXXXXX` в `.env` на сервере. Выключить: строка `GAPP_GA_ID=` (пусто). После правки `docker compose up -d`.
+
 ## Админка
 
 Адрес `/admin`, включается паролем в `.env` на сервере: строка `GAPP_ADMIN_PASSWORD=...` (не короче 12 символов), затем `docker compose up -d`. Пока пароль не задан, `/admin` отвечает 404. В админке: статистика по источникам и диску, включение и выключение источников, показ полного текста по источнику, скрытие новости с сайта. Настройки из админки сильнее `sources.yaml`.
