@@ -37,8 +37,13 @@ sources:
     site: https://media.az
     feeds: [https://media.az/rss]
   - name: Oxu.az
-    site: https://ru.oxu.az
-    feeds: [https://ru.oxu.az/feed]
+    site: https://oxu.az/ru
+    feeds:
+      # Сбор согласован с редакцией Oxu.az (02.12.2026). Русская RSS (oxu.az/ru/feed)
+      # застряла на 08.10.2026, поэтому берём новостную карту сайта: в ней заголовок,
+      # дата и фото каждой новости, страницы статей для списка не запрашиваются.
+      - url: https://oxu.az/sitemap-news-ru.xml
+        type: sitemap
   - name: Vesti.az
     site: https://vesti.az
     feeds: [https://vesti.az/rss]
@@ -80,7 +85,10 @@ sources:
     title: Oxu.az
     lang: az
     site: https://oxu.az
-    feeds: [https://oxu.az/feed]
+    feeds:
+      - https://oxu.az/feed
+      - url: https://oxu.az/sitemap-news-az.xml  # запасной путь, если RSS отстанет
+        type: sitemap
   - name: Baku.ws (az)
     title: Baku.ws
     lang: az
