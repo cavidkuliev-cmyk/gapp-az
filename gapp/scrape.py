@@ -381,7 +381,7 @@ MEDIA_LIMIT = 30
 
 # Папки с размерами одного и того же фото: /resize/, /thumbs/large/, /thumbnail/cover/, /250/, /660x390/.
 _SIZE_SEGMENT = re.compile(
-    r"(?:resize|resized|thumb|thumbs|thumbnail|thumbnails|small|medium|big|large|original|full|cache|"
+    r"(?:resize|resized|\w*thumbs?|\w*thumbnails?|small|medium|big|large|original|full|cache|"
     r"aspect|cover|crop|cropped|preview|mobile|desktop|[wh]\d{2,4}|\d{2,4}x\d{2,4}|\d{2,4}x|x\d{2,4})$", re.I)
 _SIZE_SUFFIX = re.compile(r"(?:[-_](?:\d{2,4}x\d{2,4}|small|medium|large|thumb)|:\d{2,4})$", re.I)
 _BIG_HINT = re.compile(r"/(?:big|large|original|full|cover)/", re.I)

@@ -21,6 +21,9 @@ def test_junk_lines_from_real_sources():
         "Подписывайтесь на наш Telegram-канал",
         "Oxu.az-ın Telegram kanalına abunə olun",
         "Реклама",
+        "Подписывайтесь на наш канал в WhatsApp, и будьте в курсе главных новостей!",    # Trend
+        "Информационная поддержка — Trend.Az, Day.Az, Milli.Az",
+        "Автор: Тофик Аббасов, главный редактор Day.Az",                                  # Day.az
     ]
     for line in junk:
         assert is_junk_paragraph(line), line
@@ -59,6 +62,10 @@ def test_same_photo_in_different_sizes_shown_once():
          "https://axar.az/media/2021/11/25/660x390/edv.jpg"],
         ["https://marja.az/storage/thumbnail/thumbnail/cdn/2026/dekabr/02/azza.webp",
          "https://marja.az/storage/thumbnail/cover/cdn/2026/dekabr/02/azza.webp"],
+        ["https://news.day.az/media/2026/12/01/azerbaijan_usa_business.jpg",                 # Day.az
+         "https://news.day.az/media/2026/12/01/800x550/azerbaijan_usa_business.jpg"],
+        ["https://ru.trend.az/media/2026/12/02/vahid_eziz_18.jpg",                          # Trend, галерея
+         "https://ru.trend.az/media/2026/12/02/gallery_thumbs/vahid_eziz_18.jpg"],
         ["https://images.oxu.az/2026/12/02/pcbz:640.jpg", "https://images.oxu.az/2026/12/02/pcbz.jpg"],
     ]
     for urls in cases:

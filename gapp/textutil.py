@@ -187,6 +187,8 @@ _JUNK_PARA = [re.compile(p, re.I) for p in (
     r"^(автор|авторы|müəllif|muellif|redaktor|редактор|author)\s*:?\s*$",
     r"^(реклама|reklam|advertisement|sponsored)\s*:?\s*$",
     r"^(поделиться|paylaş|share)\b",
+    r"^(автор|müəllif|muellif|author)\s*:\s*\S",
+    r"^(информационная поддержка|informasiya dəstəyi|media dəstəyi)",
 )]
 # Подпись WordPress в ленте: «Сообщение … появились сначала на Зеркало.az.», «The post … appeared first on …».
 _JUNK_ANYWHERE = re.compile(
