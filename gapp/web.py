@@ -10,6 +10,7 @@ from xml.sax.saxutils import escape
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exception_handlers import http_exception_handler as default_http_exception_handler
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.routing import Match
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -21,6 +22,7 @@ BAKU = timezone(timedelta(hours=4))
 PAGE_SIZE = 60
 
 app = FastAPI(title="Gapp.az", docs_url=None, redoc_url=None, openapi_url=None)
+app.router.redirect_slashes = False  # «/адрес/» → «/адрес» постоянным 301 в http_error, а не временным 307
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 app.include_router(admin.router)
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -228,7 +230,6 @@ def source_page(request: Request, lang: str, slug: str, page: int):
         title=L["source_title"].format(name=source["name"]),
         description=L["source_desc"].format(name=source["name"]),
         canonical=paged(source["path"], page),
-        robots="index, follow, max-image-preview:large" if page == 1 else "noindex, follow",
     )
 
 
@@ -463,14 +464,26 @@ VIDEO_LIMIT = 60
 LEGACY_URL = re.compile(r"^/(?:[^/]+/|.+\.(?:html?|php|aspx?)|(?:category|tag|author|wp-[^/]+|feed|page)/.*)$")
 
 
+GONE_BODY = ('<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex">'
+             '<title>Страница удалена | Gapp.az</title><p>Этой страницы больше нет. '
+             '<a href="/">Перейти на главную</a> · <a href="/az">Ana səhifə</a></p>')
+
+
+def _route_exists(path: str) -> bool:
+    scope = {"type": "http", "path": path, "root_path": "", "method": "GET"}
+    return any(route.matches(scope)[0] == Match.FULL for route in app.router.routes)
+
+
 @app.exception_handler(StarletteHTTPException)
 async def http_error(request: Request, exc: StarletteHTTPException):
-    """Неизвестный адрес старого вида (прежний сайт на этом домене) отдаёт 410: поиск быстрее забывает такие адреса."""
-    if exc.status_code == 404 and LEGACY_URL.match(request.url.path) and "/xeber/" not in request.url.path:
-        body = ('<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex">'
-                '<title>Страница удалена | Gapp.az</title><p>Этой страницы больше нет. '
-                '<a href="/">Перейти на главную</a> · <a href="/az">Ana səhifə</a></p>')
-        return HTMLResponse(body, status_code=410)
+    """Адрес со слэшем на конце ведёт 301 на свой вариант без слэша. Неизвестный адрес старого вида
+    (прежний сайт на этом домене) и устаревший ролик отдают 410: поиск быстрее забывает такие адреса."""
+    path = request.url.path
+    if exc.status_code == 404 and len(path) > 1 and path.endswith("/") and _route_exists(path.rstrip("/")):
+        query = f"?{request.url.query}" if request.url.query else ""
+        return RedirectResponse(path.rstrip("/") + query, status_code=301)
+    if exc.status_code == 410 or (exc.status_code == 404 and LEGACY_URL.match(path) and "/xeber/" not in path):
+        return HTMLResponse(GONE_BODY, status_code=410)
     return await default_http_exception_handler(request, exc)
 
 
@@ -519,7 +532,7 @@ def video_item(request: Request, video_id: str):
     with db.session() as conn:
         row = conn.execute("SELECT * FROM videos WHERE id = ? AND hidden = 0", (video_id,)).fetchone()
         if row is None:
-            raise HTTPException(404)
+            raise HTTPException(410)  # ролики старше недели удаляются: адрес исчез навсегда
         # Рядом показываем другие ролики из того же списка, откуда пришло это видео.
         tab = "popular" if row["popular"] or not row["from_channel"] else "channels"
         others = video_list(conn, "popular" if tab == "popular" else "from_channel", 14, video_id)
