@@ -175,3 +175,19 @@ def test_main_news_pages(conn):
     assert client.get("/az/esas").status_code == 200
     assert "Большая новость" in client.get("/rubrika/obshestvo").text
     assert "/glavnoe" in client.get("/sitemap.xml").text
+
+
+def test_trailing_slash_redirects_permanently(conn):
+    from gapp import web
+    client = TestClient(web.app)
+    for path, target in (("/az/", "/az"), ("/glavnoe/", "/glavnoe"), ("/rubrika/politika/?page=2", "/rubrika/politika?page=2")):
+        response = client.get(path, follow_redirects=False)
+        assert response.status_code == 301 and response.headers["location"] == target
+    assert client.get("/stariy-slug-statyi/", follow_redirects=False).status_code == 410
+
+
+def test_expired_video_is_gone(conn):
+    from gapp import web
+    client = TestClient(web.app)
+    assert client.get("/video/AAAAAAAAAAA").status_code == 410
+    assert client.get("/video/short").status_code == 404
