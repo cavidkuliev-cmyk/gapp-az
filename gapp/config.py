@@ -1,5 +1,4 @@
 import os
-import re
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -66,15 +65,6 @@ DIGEST_TELEGRAM = os.environ.get("GAPP_DIGEST_TELEGRAM", "0") in ("1", "true", "
 VIDEO_POLL_MINUTES = int(os.environ.get("GAPP_VIDEO_POLL_MINUTES", "60"))
 # В списке показываются ролики, опубликованные не раньше этого числа часов назад.
 VIDEO_WINDOW_HOURS = int(os.environ.get("GAPP_VIDEO_WINDOW_HOURS", "24"))
-
-# Google Analytics 4: ID потока вида G-XXXXXXXXXX. Пустая строка выключает счётчик.
-# В админке счётчика нет. Значение не того вида игнорируется.
-def clean_ga_id(value: str) -> str:
-    value = (value or "").strip()
-    return value if re.fullmatch(r"G-[A-Z0-9]{4,20}", value) else ""
-
-
-GA_ID = clean_ga_id(os.environ.get("GAPP_GA_ID", ""))
 
 # Показывать ли на страницах новостей полный текст, фото и видео. Общий выключатель;
 # отдельному источнику показ отключается в sources.yaml строкой `full_text: false`.

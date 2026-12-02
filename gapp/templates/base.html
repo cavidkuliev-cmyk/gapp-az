@@ -20,9 +20,7 @@
 <link rel="icon" type="image/png" sizes="512x512" href="/static/icon-512.png">
 <link rel="apple-touch-icon" href="/static/icon-512.png">
 {% block head %}<meta property="og:type" content="website">{% endblock %}
-{% if ga_id %}<script async src="https://www.googletagmanager.com/gtag/js?id={{ ga_id }}"></script>
-<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','{{ ga_id }}');</script>
-{% endif %}<style>
+<style>
 *{box-sizing:border-box}
 body{margin:0;background:#e9e9e9;color:#1f1f1f;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 a{color:inherit;text-decoration:none}a:hover{color:#1a5fd0}
