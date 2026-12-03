@@ -276,3 +276,60 @@ def test_dedupe_same_photo_in_two_sizes():
     urls = [m["url"] for m in scrape.dedupe_images(items)]
     assert urls == ["https://lent.az/storage/news/2026/n/29/big/abc123.webp", "https://x.az/up/photo-300x200.jpg",
                     "https://x.az/up/other.jpg", "https://www.youtube.com/embed/aaaaaaaaaaa"]
+
+
+SHORT = "Короткая новость Trend о встрече, абзац статьи средней длины для проверки разбора. "
+FEED_CARD = ('<p><a href="/politics/{n}.html">Заголовок другой новости из ленты сайта номер {n}, '
+             'довольно длинный, чтобы перевесить текст статьи</a></p>')
+TREND_PAGE = ("<html><head><meta property='og:title' content='Встреча'>"
+              "<meta property='og:image' content='https://ru.trend.az/media/main.jpg'></head><body>"
+              "<div class='page'><div class='article'><h1>Встреча</h1>"
+              + "".join(f"<p>{SHORT}</p>" for _ in range(4))
+              + "<img src='https://ru.trend.az/media/photo2.jpg'>"
+              "<iframe src='https://newstube.az/embed/204226'></iframe></div>"
+              "<div class='newsfeed'>" + "".join(FEED_CARD.format(n=n) for n in range(40))
+              + "</div></div></body></html>")
+
+
+def test_short_article_wins_over_longer_news_feed():
+    # Лента других новостей длиннее статьи, но это ссылки: брать надо текст статьи.
+    body, media = scrape.article_content(TREND_PAGE, "https://ru.trend.az/a/1.html")
+    assert body.count("\n") == 3 and "Заголовок другой новости" not in body
+    urls = [m["url"] for m in media]
+    assert "https://ru.trend.az/media/photo2.jpg" in urls
+    assert "https://newstube.az/embed/204226" in urls
+
+
+def test_temporary_errors_are_retried_then_given_up(conn):
+    routes = {"https://s.az/rss": rss(item(1, "В Баку открыли новую станцию метро")),
+              "https://s.az/news/1": 503}
+    hits = []
+    client = client_for(routes, hits)
+    for _ in range(4):
+        collector.collect_once(conn, client)
+    assert sum("/news/" in h for h in hits) == collector.BODY_TRIES
+    assert conn.execute("SELECT body_status FROM articles").fetchone()[0] == "failed"
+
+
+def test_lead_and_photo_from_page_when_text_fails(conn):
+    lead = ("<html><head><meta property='og:description' content='Анонс статьи со страницы издания.'>"
+            "<meta property='og:image' content='https://s.az/img/lead.jpg'></head>"
+            "<body><p>Мало текста</p></body></html>")
+    routes = {"https://s.az/rss": rss("<item><title>В Баку открыли новую станцию метро</title>"
+                                      "<link>https://s.az/news/1</link>"
+                                      f"<pubDate>{NOW}</pubDate></item>"),
+              "https://s.az/news/1": lead}
+    collector.collect_once(conn, client_for(routes, []))
+    story = conn.execute("SELECT summary, image FROM stories").fetchone()
+    assert story["image"] == "https://s.az/img/lead.jpg"
+    assert "Анонс статьи" in story["summary"]
+
+
+def test_source_audit_table(conn, capsys):
+    from gapp import source_audit
+    routes = {"https://s.az/rss": rss(item(1, "В Баку открыли новую станцию метро")),
+              "https://s.az/news/1": page("x")}
+    collector.collect_once(conn, client_for(routes, []))
+    source_audit.main([])
+    out = capsys.readouterr().out
+    assert "Сайт" in out and "100%" in out

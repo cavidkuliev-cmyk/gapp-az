@@ -1,7 +1,8 @@
 """Заново забрать полный текст свежих статей.
 
 `python -m gapp.refetch_bodies [часов]` (по умолчанию 48) ставит статьи со страниц
-изданий в очередь после улучшения чистки текста.
+изданий в очередь после улучшения чистки текста, вместе со статьями, у которых текст
+раньше не вышел.
 
 `python -m gapp.refetch_bodies --blocked oxu.az [часов]` ставит в очередь статьи
 сайта, который раньше отказывал боту (403), например после того, как издание
@@ -31,14 +32,14 @@ def main(argv: list[str] | None = None) -> None:
         if host:
             # Адрес статьи начинается с https://host/ или https://поддомен.host/.
             cur = conn.execute(
-                "UPDATE articles SET body_status = '' WHERE body_status IN ('blocked', 'failed') "
+                "UPDATE articles SET body_status = '', body_tries = 0 WHERE body_status IN ('blocked', 'failed') "
                 "AND published_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?) "
                 "AND (url LIKE ? OR url LIKE ? OR url LIKE ? OR url LIKE ?)",
                 (since, f"https://{host}/%", f"http://{host}/%", f"https://%.{host}/%", f"http://%.{host}/%"),
             )
         else:
             cur = conn.execute(
-                "UPDATE articles SET body_status = '' WHERE body_status = 'page' "
+                "UPDATE articles SET body_status = '', body_tries = 0 WHERE body_status IN ('page', 'failed') "
                 "AND published_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)",
                 (since,),
             )

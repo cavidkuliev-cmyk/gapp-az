@@ -272,6 +272,7 @@ class _BodyParser(HTMLParser):
         self._next = 0
         self._skip = 0
         self._para: list[str] | None = None
+        self._para_link = 0                      # сколько знаков абзаца внутри ссылок <a>
         self.seq = 0                             # сколько абзацев уже прочитано
         self.last_seq: dict[int, int] = {}       # блок -> номер его последнего абзаца
 
@@ -329,11 +330,13 @@ class _BodyParser(HTMLParser):
     def _flush(self):
         if self._para is not None:
             text = clean_text("".join(self._para))
-            if len(text) >= 2:
+            # Абзац, который целиком (почти) ссылка, это карточка другой новости в ленте, а не текст статьи.
+            if len(text) >= 2 and self._para_link < 0.6 * len(text):
                 self.seq += 1
                 self.blocks.setdefault(self._block(), []).append(text)
                 self.last_seq[self._block()] = self.seq
         self._para = None
+        self._para_link = 0
 
     def handle_endtag(self, tag):
         if tag in _VOID_TAGS:
@@ -360,11 +363,13 @@ class _BodyParser(HTMLParser):
     def handle_data(self, data):
         if self._para is not None and not self._skip:
             self._para.append(data)
+            if self._links:
+                self._para_link += len(data.strip())
 
 
 _VIDEO_HOSTS = ("youtube.com", "youtube-nocookie.com", "youtu.be", "vimeo.com", "rutube.ru",
                 "ok.ru", "vk.com", "vkvideo.ru", "dailymotion.com", "facebook.com/plugins/video",
-                "t.me", "tiktok.com", "instagram.com")
+                "t.me", "tiktok.com", "instagram.com", "newstube.az")
 _VIDEO_EXT = (".mp4", ".webm", ".m3u8", ".mov")
 _JUNK_MEDIA = re.compile(
     r"logo|icon|avatar|sprite|banner|pixel|spacer|blank|emoji|counter|/ads?/|/adv/|advert|reklam|"
@@ -486,8 +491,16 @@ def article_content(html: str, base_url: str = "", limit: int = 30000) -> tuple[
             parts = [clean_text(part) for part in re.split(r"(?:\r?\n)+|</p>", body)]
             text = "\n".join(part for part in parts if part)
         found.extend(_jsonld_media(node))
+    title = meta.meta.get("og:title") or meta.title
     if parser.blocks:
-        best = max(parser.blocks, key=lambda block: sum(len(p) for p in parser.blocks[block]))
+        # Блок с текстом статьи: самый большой из тех, где после чистки осталось 200 знаков.
+        # Самый большой блок бывает лентой других новостей, которая вся уходит в чистке.
+        ranked = sorted(parser.blocks, key=lambda block: sum(len(p) for p in parser.blocks[block]), reverse=True)
+        best = ranked[0]
+        for block in ranked[:8]:
+            if len("\n".join(clean_paragraphs(parser.blocks[block], title))) >= 200:
+                best = block
+                break
         if not text:
             text = "\n".join(parser.blocks[best])
         # Корень статьи: ближайший <article> или <main> над блоком с текстом, иначе внешний блок.
@@ -517,7 +530,7 @@ def article_content(html: str, base_url: str = "", limit: int = 30000) -> tuple[
                 for block, kind, url, seq in parser.media if inside(block)]
         cards = sum(1 for kind, _, after in ours if after and kind == "image") >= 3
         found.extend((kind, url) for kind, url, after in ours if not (cards and after))
-    text = "\n".join(clean_paragraphs(text.split("\n"), meta.meta.get("og:title") or meta.title))
+    text = "\n".join(clean_paragraphs(text.split("\n"), title))
     if len(text) < 200:
         return "", []
     return text[:limit], _clean_media(found, base_url)

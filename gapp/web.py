@@ -114,6 +114,7 @@ _EMBED_PREFIXES = (
     "https://www.dailymotion.com/embed/video/", "https://ok.ru/videoembed/",
     "https://vk.com/video_ext.php", "https://vkvideo.ru/video_ext.php",
     "https://www.facebook.com/plugins/video.php",
+    "https://newstube.az/embed/", "https://www.newstube.az/embed/",  # видео Trend
 )
 
 
