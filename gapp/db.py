@@ -133,6 +133,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("articles", "body_status", "TEXT NOT NULL DEFAULT ''"),
         # Фото и видео статьи: JSON-список {"type": "image"|"video", "url": ...}. Только адреса.
         ("articles", "media", "TEXT NOT NULL DEFAULT '[]'"),
+        # Сколько раз страница статьи не открылась (тайм-аут, 429, 5xx): после 3 попыток сдаёмся.
+        ("articles", "body_tries", "INTEGER NOT NULL DEFAULT 0"),
         # Показывать ли полный текст статей источника на сайте (sources.yaml: full_text)
         ("sources", "show_text", "INTEGER NOT NULL DEFAULT 1"),
         # Ручные настройки из админки: NULL значит «как в sources.yaml».

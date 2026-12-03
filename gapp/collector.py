@@ -341,6 +341,26 @@ def scrape_items(conn, client, robots, feed, body: bytes, now: datetime):
         }
 
 
+BODY_TRIES = 3  # столько раз пробуем открыть страницу статьи при временных ошибках
+
+
+def fill_lead(conn, article_id: int, summary: str, image: str) -> None:
+    """Пустые анонс и фото статьи и её сюжета заполняет данными из разметки страницы."""
+    if not (summary or image):
+        return
+    conn.execute(
+        "UPDATE articles SET summary = CASE WHEN summary = '' THEN :s ELSE summary END, "
+        "image = CASE WHEN image = '' THEN :i ELSE image END WHERE id = :id",
+        {"s": summary, "i": image, "id": article_id},
+    )
+    conn.execute(
+        "UPDATE stories SET summary = CASE WHEN summary = '' THEN :s ELSE summary END, "
+        "image = CASE WHEN image = '' THEN :i ELSE image END "
+        "WHERE id = (SELECT story_id FROM articles WHERE id = :id)",
+        {"s": summary, "i": image, "id": article_id},
+    )
+
+
 def fill_bodies(conn, client, robots, now: datetime) -> dict:
     """Добирает полный текст свежих статей со страниц изданий.
 
@@ -350,7 +370,7 @@ def fill_bodies(conn, client, robots, now: datetime) -> dict:
     stats = {"body_saved": 0, "body_failed": 0}
     since = iso(now - timedelta(hours=config.BODY_MAX_AGE_HOURS))
     rows = conn.execute(
-        "SELECT id, url FROM articles WHERE body_status = '' AND published_at >= ? "
+        "SELECT id, url, body_tries FROM articles WHERE body_status = '' AND published_at >= ? "
         "ORDER BY published_at DESC LIMIT 2000",
         (since,),
     ).fetchall()
@@ -372,7 +392,7 @@ def fill_bodies(conn, client, robots, now: datetime) -> dict:
             continue
         per_host[host] = per_host.get(host, 0) + 1
         total += 1
-        body, media, status = "", [], "failed"
+        body, media, status, retry, page = "", [], "failed", False, None
         try:
             resp = client.get(row["url"])
             if resp.status_code in (401, 403):
@@ -381,18 +401,27 @@ def fill_bodies(conn, client, robots, now: datetime) -> dict:
             elif resp.status_code == 200 and len(resp.content) <= MAX_FEED_BYTES:
                 body, media = scrape.article_content(resp.text, row["url"])
                 status = "page" if body else "failed"
+                page = scrape.article_meta(resp.text)
+            elif resp.status_code == 429 or resp.status_code >= 500:
+                retry = True  # сайт перегружен или временно сломан: попробуем в следующий обход
         except httpx.HTTPError:
-            pass
+            retry = True  # тайм-аут, обрыв связи
         finally:
             time.sleep(1)
+        if retry and row["body_tries"] + 1 < BODY_TRIES:
+            status = ""
         # При повторном запросе (python -m gapp.refetch_bodies) неудача не стирает уже сохранённый текст.
         conn.execute(
-            "UPDATE articles SET "
+            "UPDATE articles SET body_tries = body_tries + :retry, "
             "body_status = CASE WHEN :body = '' AND body != '' THEN 'page' ELSE :status END, "
             "media = CASE WHEN :body != '' OR body = '' THEN :media ELSE media END, "
             "body = CASE WHEN :body != '' OR body = '' THEN :body ELSE body END WHERE id = :id",
-            {"body": body, "status": status, "media": json.dumps(media, ensure_ascii=False), "id": row["id"]},
+            {"body": body, "status": status, "media": json.dumps(media, ensure_ascii=False), "id": row["id"],
+             "retry": int(retry)},
         )
+        if page and not body:
+            # Текст со страницы не вышел: показываем хотя бы анонс и главное фото из её разметки.
+            fill_lead(conn, row["id"], page["summary"], page["image"])
         stats["body_saved" if body else "body_failed"] += 1
     conn.commit()
     return stats
