@@ -333,3 +333,22 @@ def test_source_audit_table(conn, capsys):
     source_audit.main([])
     out = capsys.readouterr().out
     assert "Сайт" in out and "100%" in out
+
+
+AZ_LINE = "Ceyhun Bayramov ABŞ dövlət katibinin köməkçisi ilə ikitərəfli münasibətləri müzakirə edib. "
+NO_P_PAGE = ("<html><head><meta property='og:title' content='Bayramov'></head><body>"
+             "<nav><a href='/'>Əsas</a><a href='/siyaset'>Siyasət</a></nav>"
+             "<div class='wrap'><div class='news-text'><h1>Bayramov</h1>"
+             "<img src='https://azxeber.com/photo/1.jpg'>"
+             + "<br><br>".join(AZ_LINE * 2 for _ in range(4))
+             + "</div><div class='list'>" + "".join(
+                 f"<div><a href='/x/{n}'>Başqa xəbərin uzun başlığı nömrə {n} burada</a></div>" for n in range(30))
+             + "</div><p>Müəllif hüquqları qorunur</p></div></body></html>")
+
+
+def test_article_without_p_tags_uses_text_lines():
+    # Azxeber: текст статьи строками через <br>, без абзацев <p>.
+    body, media = scrape.article_content(NO_P_PAGE, "https://azxeber.com/az/x")
+    assert body.count("\n") == 3 and "Başqa xəbərin" not in body
+    assert "Əsas" not in body
+    assert media and media[0]["url"] == "https://azxeber.com/photo/1.jpg"

@@ -273,6 +273,11 @@ class _BodyParser(HTMLParser):
         self._skip = 0
         self._para: list[str] | None = None
         self._para_link = 0                      # сколько знаков абзаца внутри ссылок <a>
+        # Текст вне <p>: строки, разделённые <br> и блоками. Нужен сайтам, где статья без абзацев <p>.
+        self.loose: dict[int, list[str]] = {}
+        self.loose_seq: dict[int, int] = {}
+        self._line: list[str] = []
+        self._line_link = 0
         self.seq = 0                             # сколько абзацев уже прочитано
         self.last_seq: dict[int, int] = {}       # блок -> номер его последнего абзаца
 
@@ -301,6 +306,8 @@ class _BodyParser(HTMLParser):
                 self._add_media("image", a.get("poster"))
         elif tag == "source" and any(t == "video" for t, _ in self.stack):
             self._add_media("video", a.get("src"))
+        if tag in _LINE_BREAKS:
+            self._flush_line()
         if tag in _VOID_TAGS:
             if tag == "br" and self._para is not None:
                 self._para.append(" ")
@@ -338,9 +345,20 @@ class _BodyParser(HTMLParser):
         self._para = None
         self._para_link = 0
 
+    def _flush_line(self):
+        text = clean_text("".join(self._line))
+        if len(text) >= 2 and self._line_link < 0.6 * len(text):
+            self.seq += 1
+            self.loose.setdefault(self._block(), []).append(text)
+            self.loose_seq[self._block()] = self.seq
+        self._line = []
+        self._line_link = 0
+
     def handle_endtag(self, tag):
         if tag in _VOID_TAGS:
             return
+        if tag in _LINE_BREAKS:
+            self._flush_line()
         if tag == "p":
             self._flush()
         for pos in range(len(self.stack) - 1, -1, -1):
@@ -365,7 +383,15 @@ class _BodyParser(HTMLParser):
             self._para.append(data)
             if self._links:
                 self._para_link += len(data.strip())
+        elif self._para is None and not self._skip and not self._chrome:
+            self._line.append(data)
+            if self._links:
+                self._line_link += len(data.strip())
 
+
+# Теги, на которых кончается строка текста вне <p>.
+_LINE_BREAKS = {"br", "p", "div", "article", "section", "main", "td", "tr", "table", "li", "ul", "ol",
+                "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "figure", "img", "iframe", "body"}
 
 _VIDEO_HOSTS = ("youtube.com", "youtube-nocookie.com", "youtu.be", "vimeo.com", "rutube.ru",
                 "ok.ru", "vk.com", "vkvideo.ru", "dailymotion.com", "facebook.com/plugins/video",
@@ -492,17 +518,28 @@ def article_content(html: str, base_url: str = "", limit: int = 30000) -> tuple[
             text = "\n".join(part for part in parts if part)
         found.extend(_jsonld_media(node))
     title = meta.meta.get("og:title") or meta.title
-    if parser.blocks:
+    parser._flush_line()
+
+    def choose(blocks: dict[int, list[str]]) -> int | None:
         # Блок с текстом статьи: самый большой из тех, где после чистки осталось 200 знаков.
         # Самый большой блок бывает лентой других новостей, которая вся уходит в чистке.
-        ranked = sorted(parser.blocks, key=lambda block: sum(len(p) for p in parser.blocks[block]), reverse=True)
-        best = ranked[0]
+        ranked = sorted(blocks, key=lambda block: sum(len(p) for p in blocks[block]), reverse=True)
         for block in ranked[:8]:
-            if len("\n".join(clean_paragraphs(parser.blocks[block], title))) >= 200:
-                best = block
-                break
+            if len("\n".join(clean_paragraphs(blocks[block], title))) >= 200:
+                return block
+        return None
+
+    blocks, last_seq = parser.blocks, parser.last_seq
+    best = choose(blocks)
+    if best is None and not text and choose(parser.loose) is not None:
+        # Статья без абзацев <p>: текст лежит строками через <br> прямо в блоке.
+        blocks, last_seq = parser.loose, parser.loose_seq
+        best = choose(blocks)
+    if best is None and blocks:
+        best = max(blocks, key=lambda block: sum(len(p) for p in blocks[block]))
+    if best is not None:
         if not text:
-            text = "\n".join(parser.blocks[best])
+            text = "\n".join(blocks[best])
         # Корень статьи: ближайший <article> или <main> над блоком с текстом, иначе внешний блок.
         chain = [best]
         while parser.parents.get(chain[-1]):
@@ -525,7 +562,7 @@ def article_content(html: str, base_url: str = "", limit: int = 30000) -> tuple[
 
         # После конца текста вне блока статьи часто идёт лента карточек «другие новости»:
         # если там три фото и больше, это не фото статьи, а одно-два фото оставляем.
-        text_end = parser.last_seq.get(best, 0)
+        text_end = last_seq.get(best, 0)
         ours = [(kind, url, seq >= text_end and not under_text(block))
                 for block, kind, url, seq in parser.media if inside(block)]
         cards = sum(1 for kind, _, after in ours if after and kind == "image") >= 3
