@@ -106,6 +106,9 @@ CREATE TABLE IF NOT EXISTS seen_urls (
 """
 
 
+_ready: set[str] = set()   # базы, в которых схема уже проверена этим процессом
+
+
 def connect(path: Path | str | None = None) -> sqlite3.Connection:
     path = Path(path or config.DB_PATH)
     if str(path) != ":memory:":
@@ -114,8 +117,13 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
-    conn.executescript(SCHEMA)
-    _migrate(conn)
+    # Таблицы и новые столбцы проверяем один раз на процесс, а не при каждом открытии страницы.
+    key = str(path.resolve()) if str(path) != ":memory:" else None
+    if key is None or key not in _ready:
+        conn.executescript(SCHEMA)
+        _migrate(conn)
+        if key:
+            _ready.add(key)
     return conn
 
 

@@ -1,6 +1,7 @@
 """Сайт: серверный HTML без клиентского JavaScript."""
 import json
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 from pathlib import Path
@@ -250,7 +251,25 @@ def most_read(conn, lang: str, limit: int = 6):
     return rows if len(rows) >= MOST_READ_MIN_ITEMS else []
 
 
+HOME_CACHE_SECONDS = 30      # главная собирается заново не чаще раза в 30 секунд: держит наплыв читателей
+HOME_CACHE_PAGES = 5
+_home_cache: dict[tuple, tuple[float, bytes]] = {}
+
+
 def home_page(request: Request, lang: str, page: int):
+    key = (str(config.DB_PATH), lang, page)
+    hit = _home_cache.get(key)
+    if hit and hit[0] > time.monotonic():
+        with db.session() as conn:
+            views.count(conn, request, section="home")       # просмотры считаются и для готовой страницы
+        return HTMLResponse(hit[1], headers={"Cache-Control": "public, max-age=60"})
+    response = build_home(request, lang, page)
+    if HOME_CACHE_SECONDS > 0 and page <= HOME_CACHE_PAGES:
+        _home_cache[key] = (time.monotonic() + HOME_CACHE_SECONDS, response.body)
+    return response
+
+
+def build_home(request: Request, lang: str, page: int):
     L = config.I18N[lang]
     with db.session() as conn:
         top = top_stories(conn, lang)
