@@ -127,3 +127,22 @@ def test_sync_sources_drops_disabled_feeds(tmp_path):
     collector.sync_sources(conn, path)
     assert [r[0] for r in conn.execute("SELECT url FROM feeds")] == ["https://a.az/rss"]
     assert [r[0] for r in conn.execute("SELECT name FROM sources WHERE active = 1")] == ["A"]
+
+
+def test_home_meta_description(conn):
+    import html
+    import re
+
+    from gapp import config
+    from gapp.web import app
+
+    client = TestClient(app)
+    for lang in config.LANGS:
+        page = client.get(config.I18N[lang]["home"])
+        assert page.status_code == 200
+        found = re.search(r'<meta name="description" content="([^"]*)">', page.text)
+        assert found, f"нет meta description на главной ({lang})"
+        desc = html.unescape(found.group(1))
+        assert desc == config.I18N[lang]["home_desc"]
+        assert 110 <= len(desc) <= 160  # длина, которую SEO-проверки считают нормальной
+        assert f'<meta property="og:description" content="{found.group(1)}">' in page.text
