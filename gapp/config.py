@@ -41,6 +41,12 @@ VIDEO_REGION = os.environ.get("GAPP_VIDEO_REGION", "AZ")
 TELEGRAM_TOKEN = os.environ.get("GAPP_TELEGRAM_TOKEN", "")
 TELEGRAM_CHANNEL = os.environ.get("GAPP_TELEGRAM_CHANNEL", "")        # например @gappaznews
 TELEGRAM_LANG = os.environ.get("GAPP_TELEGRAM_LANG", "ru")
+# Публичный канал для кнопки «Подписаться» на главной. По умолчанию берётся GAPP_TELEGRAM_CHANNEL,
+# если это @имя, иначе @gappaznews. Чтобы убрать блок, в .env строка GAPP_TELEGRAM_PUBLIC= (пусто).
+_tg_public = os.environ.get("GAPP_TELEGRAM_PUBLIC")
+if _tg_public is None:
+    _tg_public = TELEGRAM_CHANNEL if TELEGRAM_CHANNEL.startswith("@") else "@gappaznews"
+TELEGRAM_PUBLIC = _tg_public.strip().lstrip("@")
 TELEGRAM_MIN_SOURCES = int(os.environ.get("GAPP_TELEGRAM_MIN_SOURCES", "4"))
 TELEGRAM_PER_DAY = int(os.environ.get("GAPP_TELEGRAM_PER_DAY", "15"))
 # Тренд-радар «О чём пишут сейчас»: сравниваем последние часы с предыдущим периодом.
@@ -153,6 +159,8 @@ I18N = {
         "all": "Все новости", "sources": "Источники", "empty": "Пока здесь нет новостей.",
         "pages": "Страницы", "newer": "Новее", "more": "Показать ещё", "also": "ещё",
         "min_query": "Введите не меньше трёх букв.", "main": "Главная", "crumbs": "Навигация",
+        "share": "Поделиться", "share_label": "Поделиться новостью",
+        "tg_join": "Главные новости Азербайджана в нашем Telegram-канале", "tg_button": "Подписаться",
         "who": "Кто об этом пишет", "read_at": "Читать на сайте {name}", "photo": "Фото",
         "related_label": "Ещё по теме", "related": "{name}: ещё новости",
         "source_word": "Источник", "original": "оригинал статьи", "site_link": "Сайт издания",
@@ -204,6 +212,8 @@ I18N = {
         "all": "Bütün xəbərlər", "sources": "Mənbələr", "empty": "Hələlik burada xəbər yoxdur.",
         "pages": "Səhifələr", "newer": "Daha yeni", "more": "Daha çox", "also": "daha",
         "min_query": "Ən azı üç hərf daxil edin.", "main": "Ana səhifə", "crumbs": "Naviqasiya",
+        "share": "Paylaş", "share_label": "Xəbəri paylaş",
+        "tg_join": "Azərbaycanın əsas xəbərləri Telegram kanalımızda", "tg_button": "Abunə ol",
         "who": "Bu barədə kim yazır", "read_at": "{name} saytında oxu", "photo": "Foto",
         "related_label": "Mövzu üzrə", "related": "{name}: digər xəbərlər",
         "source_word": "Mənbə", "original": "orijinal məqalə", "site_link": "Nəşrin saytı",

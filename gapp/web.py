@@ -103,7 +103,7 @@ templates.env.filters["ago_label"] = ago_label
 templates.env.filters["full_time"] = full_time
 templates.env.filters["baku_iso"] = baku_iso
 templates.env.filters["sources_label"] = sources_label
-templates.env.globals.update(site_url=config.SITE_URL, ga_id=config.GA_ID, story_path=story_path, i18n=config.I18N)
+templates.env.globals.update(site_url=config.SITE_URL, ga_id=config.GA_ID, telegram_public=config.TELEGRAM_PUBLIC, story_path=story_path, i18n=config.I18N)
 admin.templates.env.globals["story_path"] = story_path
 
 
