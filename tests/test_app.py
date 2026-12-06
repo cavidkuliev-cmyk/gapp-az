@@ -73,6 +73,14 @@ def test_pages(conn):
     assert multi.status_code == 200
     assert 'content="index, follow' in multi.text and "https://b.az/9" in multi.text
     assert "NewsArticle" in multi.text
+    # кнопки «Поделиться»: ссылка на эту новость закодирована в каждой соцсети
+    assert "facebook.com/sharer/sharer.php?u=https%3A" in multi.text
+    assert "https://t.me/share/url?url=" in multi.text and "wa.me/?text=" in multi.text
+    assert "x.com/intent/post?url=" in multi.text
+    assert "tsentrobank-azerbaydzhana-obyavil-kurs-manata-na-zavtra-1" in multi.text.split("sharer.php?u=")[1][:200]
+    # главная зовёт подписаться на Telegram-канал
+    assert 'href="https://t.me/gappaznews"' in home.text
+    assert "t.me/gappaznews" not in client.get("/?page=2").text
 
     single = conn.execute("SELECT id, slug FROM stories WHERE source_count = 1").fetchone()
     page = client.get(f"/novost/{single['slug']}-{single['id']}")

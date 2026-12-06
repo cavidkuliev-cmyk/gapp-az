@@ -8,6 +8,7 @@
 <nav class="muted" aria-label="{{ L.crumbs }}"><a href="{{ L.home }}">{{ L.main }}</a> / <a href="{{ L.rubric }}{{ story.rubric }}">{{ L.rubric_names[story.rubric] }}</a></nav>
 <h1>{{ story.title }}</h1>
 <p class="muted" style="margin:0"><time datetime="{{ story.first_at | baku_iso }}">{{ story.first_at | full_time }}</time> · {{ story.source_count | sources_label(lang) }}</p>
+{% include "_share.html" %}
 {% if full %}
 <section class="full">
 {% for b in full.blocks %}
@@ -33,6 +34,7 @@
 </div>
 {% endfor %}
 <p style="margin:16px 0 0"><a class="btn" style="display:inline-block" href="{{ articles[0].url }}" rel="noopener">{{ L.read_at.format(name=articles[0].source_name) }}</a></p>
+{% include "_share.html" %}
 </article>
 {% if related %}
 <aside class="side" aria-label="{{ L.related_label }}">

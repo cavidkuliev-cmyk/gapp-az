@@ -7,6 +7,8 @@ services:
       GAPP_ADMIN_PASSWORD: ${GAPP_ADMIN_PASSWORD:-}
       # Google Analytics 4. Чтобы выключить, в .env строка GAPP_GA_ID= (пусто).
       GAPP_GA_ID: ${GAPP_GA_ID-G-0PL703YY34}
+      # Канал для блока «Подписаться в Telegram» на главной.
+      GAPP_TELEGRAM_CHANNEL: ${GAPP_TELEGRAM_CHANNEL:-}
     volumes:
       - data:/data
   collector:
