@@ -146,7 +146,8 @@ I18N = {
         "baku": "Баку", "weekdays": ["пн", "вт", "ср", "чт", "пт", "сб", "вс"],
         # тексты
         "home_title": "Gapp.az: новости Азербайджана из всех изданий",
-        "home_desc": "Свежие новости Азербайджана на русском языке из ведущих изданий в одной ленте.",
+        "home_desc": ("Все новости Азербайджана на русском в одной ленте: политика, экономика, общество, "
+                      "происшествия и спорт из ведущих изданий. Обновляется каждые несколько минут."),
         "rubric_title": "{name}: новости Азербайджана | Gapp.az",
         "rubric_desc": "Новости рубрики «{name}» из азербайджанских изданий на русском языке.",
         "rss_desc": "Новости Азербайджана из всех изданий",
@@ -199,7 +200,8 @@ I18N = {
                 "GBP": "Funt sterlinq", "GEL": "Gürcü larisi"},
         "baku": "Bakı", "weekdays": ["B.e.", "Ç.a.", "Çər.", "C.a.", "Cümə", "Şən.", "Baz."],
         "home_title": "Gapp.az: bütün nəşrlərdən Azərbaycan xəbərləri",
-        "home_desc": "Aparıcı nəşrlərdən ən son Azərbaycan xəbərləri bir lentdə.",
+        "home_desc": ("Azərbaycanın bütün xəbərləri bir lentdə: siyasət, iqtisadiyyat, cəmiyyət, hadisələr və idman "
+                      "aparıcı nəşrlərdən. Lent hər bir neçə dəqiqədən bir yenilənir."),
         "rubric_title": "{name}: Azərbaycan xəbərləri | Gapp.az",
         "rubric_desc": "Azərbaycan nəşrlərindən «{name}» rubrikasının xəbərləri.",
         "rss_desc": "Bütün nəşrlərdən Azərbaycan xəbərləri",
