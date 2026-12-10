@@ -49,6 +49,15 @@ if _tg_public is None:
 TELEGRAM_PUBLIC = _tg_public.strip().lstrip("@")
 TELEGRAM_MIN_SOURCES = int(os.environ.get("GAPP_TELEGRAM_MIN_SOURCES", "4"))
 TELEGRAM_PER_DAY = int(os.environ.get("GAPP_TELEGRAM_PER_DAY", "15"))
+# Страница Facebook (например facebook.com/azenews.az): главные истории публикуются сами через Graph API.
+# Без токена страницы и её id ничего не происходит. Токен вписывается только в .env на сервере.
+FACEBOOK_TOKEN = os.environ.get("GAPP_FACEBOOK_TOKEN", "")
+FACEBOOK_PAGE_ID = os.environ.get("GAPP_FACEBOOK_PAGE_ID", "")
+FACEBOOK_LANG = os.environ.get("GAPP_FACEBOOK_LANG", "ru")
+FACEBOOK_MIN_SOURCES = int(os.environ.get("GAPP_FACEBOOK_MIN_SOURCES", "4"))
+FACEBOOK_PER_DAY = int(os.environ.get("GAPP_FACEBOOK_PER_DAY", "8"))
+FACEBOOK_GAP_MINUTES = int(os.environ.get("GAPP_FACEBOOK_GAP_MINUTES", "90"))
+FACEBOOK_API_VERSION = os.environ.get("GAPP_FACEBOOK_API_VERSION", "v26.0")
 # Тренд-радар «О чём пишут сейчас»: сравниваем последние часы с предыдущим периодом.
 TREND_WINDOW_HOURS = int(os.environ.get("GAPP_TREND_WINDOW_HOURS", "6"))
 TREND_BASE_HOURS = int(os.environ.get("GAPP_TREND_BASE_HOURS", "48"))
