@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exception_handlers import http_exception_handler as default_http_exception_handler
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -646,6 +646,15 @@ def bot(request: Request):
     )
 
 
+@app.get("/ig/{name}", include_in_schema=False)
+def instagram_image(name: str):
+    """Карточки для Instagram: их рисует сборщик, а Instagram забирает по публичной ссылке."""
+    path = Path(config.INSTAGRAM_DIR) / name
+    if not re.fullmatch(r"[\w-]+\.jpg", name) or not path.is_file():
+        raise HTTPException(status_code=404)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
     return RedirectResponse("/static/icon-512.png", status_code=301)
@@ -654,7 +663,7 @@ def favicon():
 @app.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
     return (
-        "User-agent: *\nDisallow: /poisk\nDisallow: /az/axtar\nDisallow: /admin\n\n"
+        "User-agent: *\nDisallow: /poisk\nDisallow: /az/axtar\nDisallow: /admin\nDisallow: /ig/\n\n"
         f"Sitemap: {config.SITE_URL}/sitemap.xml\nSitemap: {config.SITE_URL}/news-sitemap.xml\n"
     )
 
