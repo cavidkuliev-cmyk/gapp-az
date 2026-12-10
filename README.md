@@ -131,3 +131,17 @@ GAPP_FACEBOOK_TOKEN=бессрочный токен страницы (pages_mana
 ```
 
 Токен вписывается только на сервере, в git и переписку его не кладём. После `docker compose up -d` проверка (ничего не публикует): `docker compose exec collector python -m gapp.facebook`. Выставить подборку сразу, не дожидаясь двух часов: `docker compose exec collector python -m gapp.facebook --now`. Если токен истёк, в журнале сборщика будет «код 190». Выключить: убрать `GAPP_FACEBOOK_TOKEN` из `.env` и перезапустить.
+
+## Instagram
+
+Сборщик сам публикует выпуски в Instagram (`gapp/instagram.py`) через официальный Instagram Graph API. В 9, 14 и 20 часов по Баку (`GAPP_INSTAGRAM_HOURS`, выпуск возможен в течение двух часов после назначенного часа) берутся 5 главных историй (`GAPP_INSTAGRAM_SIZE`) за 8 часов (`GAPP_INSTAGRAM_WINDOW_HOURS`) от 2 изданий (`GAPP_INSTAGRAM_MIN_SOURCES`), ещё не бывшие в Instagram. Сервер рисует карточки (Pillow, шрифты Liberation/DejaVu): обложку со списком и по карточке на историю, с подписью «Подробнее на Gapp.az — ссылка в профиле». Картинки лежат в `/data/ig` три дня и отдаются сайтом по адресу `/ig/<имя>.jpg`, Instagram забирает их оттуда.
+
+Режим `GAPP_INSTAGRAM_MODE=stories` (по умолчанию): обложка и карточки выходят отдельными историями 1080×1920. Ссылку-стикер API поставить не даёт. Режим `feed`: одна карусель 1080×1350 в ленте с подписью и хэштегами.
+
+Нужен профессиональный аккаунт Instagram, привязанный к странице Facebook, и токен страницы с правами `instagram_basic`, `instagram_content_publish`, `pages_read_engagement` (по умолчанию берётся `GAPP_FACEBOOK_TOKEN`, отдельный можно задать в `GAPP_INSTAGRAM_TOKEN`). В `.env`:
+
+```
+GAPP_INSTAGRAM_ID=id аккаунта Instagram
+```
+
+Узнать id: `docker compose exec collector python -m gapp.instagram` (без `GAPP_INSTAGRAM_ID` команда найдёт аккаунт, привязанный к странице, и подскажет строку). Посмотреть карточки, ничего не публикуя: `... python -m gapp.instagram --preview` (печатает ссылки). Опубликовать выпуск сразу: `... python -m gapp.instagram --now`. Выключить: убрать `GAPP_INSTAGRAM_ID` из `.env` и перезапустить.

@@ -56,6 +56,11 @@ CREATE TABLE IF NOT EXISTS facebook_posted (
     posted_at TEXT NOT NULL,
     post_id TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS instagram_posted (
+    story_id INTEGER PRIMARY KEY,
+    posted_at TEXT NOT NULL,
+    post_id TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS digests (
     day TEXT NOT NULL,                   -- дата по Баку, ГГГГ-ММ-ДД
     lang TEXT NOT NULL,
