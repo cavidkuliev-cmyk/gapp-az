@@ -13,7 +13,7 @@ import feedparser
 import httpx
 import yaml
 
-from . import config, db, digest, info, scrape, telegram, trends, videos
+from . import config, db, digest, facebook, info, scrape, telegram, trends, videos
 from .textutil import (
     LANGS,
     canonical_url,
@@ -515,6 +515,10 @@ def collect_once(conn: sqlite3.Connection, client: httpx.Client | None = None) -
             stats.update(telegram.post_top_story(conn, client, now_utc()))
         except Exception:  # сбой Telegram не должен мешать сбору новостей
             log.exception("публикация в Telegram упала")
+        try:
+            stats.update(facebook.post_top_story(conn, client, now_utc()))
+        except Exception:  # сбой Facebook не должен мешать сбору новостей
+            log.exception("публикация в Facebook упала")
         try:
             stats.update(trends.refresh(conn, now_utc()))
             stats.update(trends.post_telegram(conn, client, now_utc()))

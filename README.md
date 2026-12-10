@@ -118,3 +118,16 @@ Caddy сам получит сертификат HTTPS. Для другого д
 Страница «О чём пишут сейчас» (`/trendy`, `/az/trendler`): имена и названия, которые за последние 6 часов встречаются в заголовках заметно чаще, чем за предыдущие двое суток. Считает сборщик на каждом обходе по уже собранным заголовкам (`gapp/trends.py`), внешние сервисы не нужны. Настройки: `GAPP_TREND_WINDOW_HOURS`, `GAPP_TREND_BASE_HOURS`, `GAPP_TREND_MIN_ARTICLES`, `GAPP_TREND_LIMIT`. Раз в час (`GAPP_TRENDS_TELEGRAM_MINUTES`) новые русские темы уходят в Telegram-канал одним сообщением-списком. Тема, уже отправленная за последние сутки (`GAPP_TRENDS_TELEGRAM_REPEAT_HOURS`), повторно не отправляется; если новых тем нет, сообщения нет. Выключить: `GAPP_TRENDS_TELEGRAM=0`.
 
 Дайджест дня (`/daydzhest`, `/az/xulase`, прошлые дни по дате): раз в сутки после 20:00 по Баку (`GAPP_DIGEST_HOUR`) собираются 7 сюжетов, о которых написало больше всего изданий. Сейчас это только заголовки и только на сайте. В коде есть два выключенных дополнения: `GAPP_DIGEST_TELEGRAM=1` отправляет русский дайджест в Telegram-канал, `GAPP_DIGEST_AI=1` вместе с `ANTHROPIC_API_KEY` добавляет к каждому сюжету пересказ от Claude (`GAPP_DIGEST_MODEL`). Проверка вручную: `docker compose exec collector python -m gapp.digest` (пересобрать за сегодня: `--redo`).
+
+## Страница Facebook
+
+Сборщик сам публикует главные истории на страницу Facebook (`gapp/facebook.py`) через официальный Graph API, как в Telegram-канал: за один обход не больше одной истории, не чаще раза в 90 минут (`GAPP_FACEBOOK_GAP_MINUTES`), не больше 8 в сутки (`GAPP_FACEBOOK_PER_DAY`), только свежие истории от 4 изданий (`GAPP_FACEBOOK_MIN_SOURCES`). Пост: заголовок, число изданий и ссылка на сюжет на Gapp.az (картинку и описание Facebook берёт со страницы сюжета). Язык постов: `GAPP_FACEBOOK_LANG` (`ru` или `az`).
+
+Без двух строк в `.env` на сервере публикации нет:
+
+```
+GAPP_FACEBOOK_PAGE_ID=числовой id страницы
+GAPP_FACEBOOK_TOKEN=бессрочный токен страницы (pages_manage_posts)
+```
+
+Токен вписывается только на сервере, в git и переписку его не кладём. После `docker compose up -d` проверка (ничего не публикует): `docker compose exec collector python -m gapp.facebook`. Если токен истёк, в журнале сборщика будет «код 190». Выключить: убрать `GAPP_FACEBOOK_TOKEN` из `.env` и перезапустить.
