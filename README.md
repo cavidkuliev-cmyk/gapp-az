@@ -121,7 +121,7 @@ Caddy сам получит сертификат HTTPS. Для другого д
 
 ## Страница Facebook
 
-Сборщик сам публикует главные истории на страницу Facebook (`gapp/facebook.py`) через официальный Graph API, как в Telegram-канал: за один обход не больше одной истории, не чаще раза в 90 минут (`GAPP_FACEBOOK_GAP_MINUTES`), не больше 8 в сутки (`GAPP_FACEBOOK_PER_DAY`), только свежие истории от 4 изданий (`GAPP_FACEBOOK_MIN_SOURCES`). Пост: заголовок, число изданий и ссылка на сюжет на Gapp.az (картинку и описание Facebook берёт со страницы сюжета). Язык постов: `GAPP_FACEBOOK_LANG` (`ru` или `az`).
+Сборщик сам публикует подборки на страницу Facebook (`gapp/facebook.py`) через официальный Graph API. Раз в 2 часа (`GAPP_FACEBOOK_DIGEST_HOURS`) выходит пост из 5 главных историй (`GAPP_FACEBOOK_DIGEST_SIZE`) за эти 2 часа: заголовок и ссылка на сюжет на Gapp.az, списком. Берутся истории от 2 изданий (`GAPP_FACEBOOK_DIGEST_MIN_SOURCES`), уже бывшие в прошлых подборках не повторяются; если новых меньше трёх, пост пропускается. Не больше 12 постов в сутки (`GAPP_FACEBOOK_PER_DAY`). Старый режим «по одной истории со ссылкой»: `GAPP_FACEBOOK_MODE=single` (тогда `GAPP_FACEBOOK_MIN_SOURCES`, `GAPP_FACEBOOK_GAP_MINUTES`). Язык постов: `GAPP_FACEBOOK_LANG` (`ru` или `az`).
 
 Без двух строк в `.env` на сервере публикации нет:
 
@@ -130,4 +130,4 @@ GAPP_FACEBOOK_PAGE_ID=числовой id страницы
 GAPP_FACEBOOK_TOKEN=бессрочный токен страницы (pages_manage_posts)
 ```
 
-Токен вписывается только на сервере, в git и переписку его не кладём. После `docker compose up -d` проверка (ничего не публикует): `docker compose exec collector python -m gapp.facebook`. Если токен истёк, в журнале сборщика будет «код 190». Выключить: убрать `GAPP_FACEBOOK_TOKEN` из `.env` и перезапустить.
+Токен вписывается только на сервере, в git и переписку его не кладём. После `docker compose up -d` проверка (ничего не публикует): `docker compose exec collector python -m gapp.facebook`. Выставить подборку сразу, не дожидаясь двух часов: `docker compose exec collector python -m gapp.facebook --now`. Если токен истёк, в журнале сборщика будет «код 190». Выключить: убрать `GAPP_FACEBOOK_TOKEN` из `.env` и перезапустить.

@@ -516,7 +516,7 @@ def collect_once(conn: sqlite3.Connection, client: httpx.Client | None = None) -
         except Exception:  # сбой Telegram не должен мешать сбору новостей
             log.exception("публикация в Telegram упала")
         try:
-            stats.update(facebook.post_top_story(conn, client, now_utc()))
+            stats.update(facebook.run(conn, client, now_utc()))
         except Exception:  # сбой Facebook не должен мешать сбору новостей
             log.exception("публикация в Facebook упала")
         try:
