@@ -252,6 +252,13 @@ _CHROME_CLASS = re.compile(
     r"related|similar|recommend|read-?more|also|more-news|latest|popular|trending|most-?read|"
     r"sidebar|widget|other-news|news-list|lenta|feed|slider|carousel|banner|advert|comment|"
     r"share|social|breadcrumb|tags?\b|newsletter|subscribe", re.I)
+# Блок автора: фото журналиста рядом с подписью. Это не фото статьи.
+_AUTHOR_CLASS = re.compile(
+    r"author|avatar|byline|writer|journalist|reporter|columnist|avtor|muellif|müəllif|yazar", re.I)
+# Ссылка на страницу автора: /authors/alamda_nasib/, /avtor/ivanov, /muellif/...
+_AUTHOR_LINK = re.compile(
+    r"/(?:authors?|avtory?|muellif(?:ler)?|yazar(?:lar)?|columnists?|journalists?|writers?|reporters?)/"
+    r"([^/?#]+)", re.I)
 _VOID_TAGS = {"br", "img", "hr", "input", "meta", "link", "source", "wbr", "area", "base", "col",
               "embed", "param", "track"}
 
@@ -265,7 +272,14 @@ class _BodyParser(HTMLParser):
         self.blocks: dict[int, list[str]] = {}
         self.parents: dict[int, int] = {}        # блок -> внешний блок
         self.roots: set[int] = set()             # блоки <article> и <main>
-        self.media: list[tuple[int, str, str]] = []  # (блок, image|video, адрес)
+        self.media: list[tuple[int, str, str, int]] = []  # (блок, image|video, адрес, номер абзаца)
+        self.media_alt: dict[int, str] = {}      # номер в media -> подпись alt картинки
+        self.author_media: set[int] = set()      # номера в media внутри блока автора
+        self.author_names: set[str] = set()      # имена авторов: подпись рядом со ссылкой на автора
+        self.author_slugs: set[str] = set()      # alamda_nasib из /authors/alamda_nasib/
+        self._author = 0                         # глубина внутри блока автора
+        self._author_at: list[int] = []
+        self._last_line = ""
         self._chrome = 0                         # глубина внутри меню, подвала, боковой колонки
         self._chrome_at: list[int] = []          # глубины стека, где блок помечен по классу
         self._links: list[str] = []              # адреса открытых ссылок <a>
@@ -287,11 +301,15 @@ class _BodyParser(HTMLParser):
                 return block
         return 0
 
-    def _add_media(self, kind: str, url: str | None):
+    def _add_media(self, kind: str, url: str | None, alt: str = ""):
         if kind == "image" and self._links and not self._links[-1].lower().split("?")[0].endswith(
                 (".jpg", ".jpeg", ".png", ".webp", ".avif")):
             return  # картинка-ссылка на другую страницу: карточка соседней новости
         if url and not self._chrome:
+            if alt:
+                self.media_alt[len(self.media)] = alt
+            if self._author:
+                self.author_media.add(len(self.media))
             self.media.append((self._block(), kind, url.strip(), self.seq))
 
     def handle_starttag(self, tag, attrs):
@@ -299,7 +317,7 @@ class _BodyParser(HTMLParser):
         if tag == "img":
             srcset = (a.get("data-srcset") or a.get("srcset") or "").split(",")[-1].split()
             self._add_media("image", a.get("data-src") or a.get("data-original") or a.get("src")
-                            or (srcset[0] if srcset else ""))
+                            or (srcset[0] if srcset else ""), a.get("alt") or a.get("title") or "")
         elif tag in ("video", "iframe", "embed"):
             self._add_media("video", a.get("src") or a.get("data-src"))
             if tag == "video":
@@ -322,6 +340,14 @@ class _BodyParser(HTMLParser):
         self.stack.append((tag, block))
         if tag == "a":
             self._links.append(a.get("href") or "#")
+            found = _AUTHOR_LINK.search(a.get("href") or "")
+            if found:
+                self.author_slugs.add(found.group(1))
+                if self._last_line:
+                    self.author_names.add(self._last_line)  # имя автора над ссылкой «Все материалы»
+        if tag != "a" and _AUTHOR_CLASS.search((a.get("class") or "") + " " + (a.get("id") or "")):
+            self._author += 1
+            self._author_at.append(len(self.stack) - 1)
         if tag in _CHROME_TAGS:
             self._chrome += 1
         elif tag in ("div", "section", "ul", "ol", "aside") and _CHROME_CLASS.search(
@@ -351,6 +377,8 @@ class _BodyParser(HTMLParser):
             self.seq += 1
             self.loose.setdefault(self._block(), []).append(text)
             self.loose_seq[self._block()] = self.seq
+        if text:
+            self._last_line = text
         self._line = []
         self._line_link = 0
 
@@ -375,6 +403,9 @@ class _BodyParser(HTMLParser):
                 while self._chrome_at and self._chrome_at[-1] >= pos:
                     self._chrome_at.pop()
                     self._chrome -= 1
+                while self._author_at and self._author_at[-1] >= pos:
+                    self._author_at.pop()
+                    self._author -= 1
                 del self.stack[pos:]
                 break
 
@@ -415,6 +446,8 @@ _SIZE_SEGMENT = re.compile(
     r"(?:resize|resized|\w*thumbs?|\w*thumbnails?|small|medium|big|large|original|full|cache|"
     r"aspect|cover|crop|cropped|preview|mobile|desktop|[wh]\d{2,4}|\d{2,4}x\d{2,4}|\d{2,4}x|x\d{2,4})$", re.I)
 _SIZE_SUFFIX = re.compile(r"(?:[-_](?:\d{2,4}x\d{2,4}|small|medium|large|thumb)|:\d{2,4})$", re.I)
+# Копия фото для соцсетей рядом с самим фото: thumbsharing.jpg и thumb.jpg, photo-og.jpg и photo.jpg.
+_SHARE_STEM = re.compile(r"[-_]?(?:sharing|share|social|og|fb)$", re.I)
 _BIG_HINT = re.compile(r"/(?:big|large|original|full|cover)/", re.I)
 
 
@@ -429,7 +462,13 @@ def _image_key(url: str) -> tuple:
     parts = urlsplit(url)
     folder, _, name = parts.path.lower().rpartition("/")
     stem = _SIZE_SUFFIX.sub("", name.rsplit(".", 1)[0])
+    stem = _SHARE_STEM.sub("", stem) or stem
     return parts.netloc.lower(), "/".join(s for s in folder.split("/") if s and not _size_segment(s)), stem
+
+
+def _is_share_copy(url: str) -> bool:
+    name = urlsplit(url).path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    return bool(_SHARE_STEM.search(name)) and bool(_SHARE_STEM.sub("", name))
 
 
 def dedupe_images(items: list[dict]) -> list[dict]:
@@ -443,6 +482,8 @@ def dedupe_images(items: list[dict]) -> list[dict]:
             best[key] = n
         elif _BIG_HINT.search(item["url"]) and not _BIG_HINT.search(items[best[key]]["url"]):
             best[key] = n
+        elif _is_share_copy(items[best[key]]["url"]) and not _is_share_copy(item["url"]):
+            best[key] = n  # копия для соцсетей бывает с логотипом и надписями: берём само фото
     first_pos = {}
     for n, item in enumerate(items):
         if item.get("type") == "image":
@@ -487,6 +528,34 @@ def _jsonld_media(node: dict):
                 stack.extend(value)
             elif isinstance(value, dict):
                 stack.extend([value.get("url"), value.get("contentUrl"), value.get("embedUrl")])
+
+
+def _norm_name(value: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", value.lower()).split())
+
+
+def _norm_slug(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_")
+
+
+def _author_names(meta: "_MetaParser") -> set[str]:
+    """Имена авторов из meta author и JSON-LD author: фото с такой подписью alt это фото автора."""
+    names = set()
+    for key in ("author", "article:author", "twitter:creator"):
+        value = meta.meta.get(key) or ""
+        if value and not value.startswith(("http://", "https://", "@")):
+            names.add(_norm_name(value))
+    for node in _jsonld_articles(meta.jsonld):
+        stack = [node.get("author")]
+        while stack:
+            value = stack.pop()
+            if isinstance(value, list):
+                stack.extend(value)
+            elif isinstance(value, dict) and isinstance(value.get("name"), str):
+                names.add(_norm_name(value["name"]))
+            elif isinstance(value, str):
+                names.add(_norm_name(value))
+    return names
 
 
 def article_content(html: str, base_url: str = "", limit: int = 30000) -> tuple[str, list[dict]]:
@@ -563,8 +632,20 @@ def article_content(html: str, base_url: str = "", limit: int = 30000) -> tuple[
         # После конца текста вне блока статьи часто идёт лента карточек «другие новости»:
         # если там три фото и больше, это не фото статьи, а одно-два фото оставляем.
         text_end = last_seq.get(best, 0)
+        names = _author_names(meta) | {_norm_name(n) for n in parser.author_names}
+        names.discard("")
+        slugs = {_norm_slug(s) for s in parser.author_slugs}
+        slugs = {s for s in slugs if len(s) >= 4}
+
+        def author_photo(n: int, url: str) -> bool:
+            if n in parser.author_media or _norm_name(parser.media_alt.get(n, "")) in names:
+                return True
+            stem = _norm_slug(urlsplit(url).path.rsplit("/", 1)[-1].rsplit(".", 1)[0])
+            return any(slug in stem for slug in slugs)
+
         ours = [(kind, url, seq >= text_end and not under_text(block))
-                for block, kind, url, seq in parser.media if inside(block)]
+                for n, (block, kind, url, seq) in enumerate(parser.media)
+                if inside(block) and not (kind == "image" and author_photo(n, url))]
         cards = sum(1 for kind, _, after in ours if after and kind == "image") >= 3
         found.extend((kind, url) for kind, url, after in ours if not (cards and after))
     text = "\n".join(clean_paragraphs(text.split("\n"), title))
