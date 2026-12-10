@@ -90,3 +90,35 @@ def test_az_language(conn, monkeypatch):
     facebook.post_top_story(conn, client_with(sent), datetime.now(timezone.utc))
     assert sent[0]["form"]["message"].startswith("Azərbaycan xəbəri\n\n5 nəşr bu barədə yazır")
     assert "/az/" in sent[0]["form"]["link"]
+
+
+def test_digest_every_two_hours(conn):
+    for i in range(7):
+        add_story(conn, f"Новость {i}", 2 + i)
+    add_story(conn, "Давняя", 9, hours_ago=3)
+    add_story(conn, "Одно издание", 1)
+    sent = []
+    now = datetime.now(timezone.utc)
+    assert facebook.run(conn, client_with(sent), now)["facebook"] == 1
+    text = sent[0]["form"]["message"]
+    assert "link" not in sent[0]["form"]
+    assert text.startswith("Главное за последние часы на Gapp.az\n\n1. Новость 6\n")
+    assert "5. Новость 2\n" in text and "Новость 1" not in text and "Давняя" not in text
+    assert text.count("/novost/slug-") == 5
+    assert conn.execute("SELECT COUNT(DISTINCT story_id) FROM facebook_posted").fetchone()[0] == 5
+    # через час подборки нет, через два — нет новых историй (осталось 2 из 7, меньше трёх)
+    assert facebook.run(conn, client_with(sent), now + timedelta(hours=1))["facebook"] == 0
+    for i in range(3):
+        add_story(conn, f"Свежая {i}", 3, hours_ago=-1.5)
+    assert facebook.run(conn, client_with(sent), now + timedelta(minutes=121))["facebook"] == 1
+    assert "Новость 6" not in sent[1]["form"]["message"]
+
+
+def test_digest_ignore_gap_for_manual_run(conn):
+    for i in range(4):
+        add_story(conn, f"Новость {i}", 3)
+    now = datetime.now(timezone.utc)
+    sent = []
+    conn.execute("INSERT INTO facebook_posted(story_id, posted_at) VALUES(999, ?)", (facebook.iso(now),))
+    assert facebook.post_digest(conn, client_with(sent), now)["facebook"] == 0
+    assert facebook.post_digest(conn, client_with(sent), now, ignore_gap=True)["facebook"] == 1

@@ -55,8 +55,14 @@ FACEBOOK_TOKEN = os.environ.get("GAPP_FACEBOOK_TOKEN", "")
 FACEBOOK_PAGE_ID = os.environ.get("GAPP_FACEBOOK_PAGE_ID", "")
 FACEBOOK_LANG = os.environ.get("GAPP_FACEBOOK_LANG", "ru")
 FACEBOOK_MIN_SOURCES = int(os.environ.get("GAPP_FACEBOOK_MIN_SOURCES", "4"))
-FACEBOOK_PER_DAY = int(os.environ.get("GAPP_FACEBOOK_PER_DAY", "8"))
+FACEBOOK_PER_DAY = int(os.environ.get("GAPP_FACEBOOK_PER_DAY", "12"))
 FACEBOOK_GAP_MINUTES = int(os.environ.get("GAPP_FACEBOOK_GAP_MINUTES", "90"))
+# Режим digest (по умолчанию): раз в FACEBOOK_DIGEST_HOURS часа подборка из FACEBOOK_DIGEST_SIZE главных
+# историй за это время, заголовок и ссылка. Режим single: по одной истории (FACEBOOK_MIN_SOURCES, GAP_MINUTES).
+FACEBOOK_MODE = os.environ.get("GAPP_FACEBOOK_MODE", "digest")
+FACEBOOK_DIGEST_HOURS = int(os.environ.get("GAPP_FACEBOOK_DIGEST_HOURS", "2"))
+FACEBOOK_DIGEST_SIZE = int(os.environ.get("GAPP_FACEBOOK_DIGEST_SIZE", "5"))
+FACEBOOK_DIGEST_MIN_SOURCES = int(os.environ.get("GAPP_FACEBOOK_DIGEST_MIN_SOURCES", "2"))
 FACEBOOK_API_VERSION = os.environ.get("GAPP_FACEBOOK_API_VERSION", "v26.0")
 # Тренд-радар «О чём пишут сейчас»: сравниваем последние часы с предыдущим периодом.
 TREND_WINDOW_HOURS = int(os.environ.get("GAPP_TREND_WINDOW_HOURS", "6"))
