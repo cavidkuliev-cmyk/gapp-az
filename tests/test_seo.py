@@ -57,3 +57,29 @@ def test_about_page_describes_full_text(conn):  # noqa: F811
     assert "только заголовок" not in ru and "с согласия изданий" in ru
     az = client.get("/az/haqqinda").text
     assert "yalnız başlığı" not in az and "razılığı ilə" in az
+
+
+def _ld(page_text: str, kind: str) -> dict:
+    for raw in re.findall(r'<script type="application/ld\+json">(.*?)</script>', page_text):
+        data = json.loads(raw)
+        if data["@type"] == kind:
+            return data
+    raise AssertionError(f"нет разметки {kind}")
+
+
+def test_breadcrumbs_and_site_name(conn):  # noqa: F811
+    client = _client(conn)
+    site = _ld(client.get("/").text, "WebSite")
+    assert site["name"] == "Gapp.az" and "gapp.az" in site["alternateName"]
+    rubric = _ld(client.get("/rubrika/ekonomika").text, "BreadcrumbList")["itemListElement"]
+    assert [i["name"] for i in rubric] == ["Главная", "Экономика"]
+    assert rubric[1]["item"] == "https://gapp.az/rubrika/ekonomika"
+    az = _ld(client.get("/az/rubrika/ekonomika").text, "BreadcrumbList")["itemListElement"]
+    assert az[0]["item"] == "https://gapp.az/az"
+    story = _ld(client.get("/novost/tsentrobank-azerbaydzhana-obyavil-kurs-manata-na-zavtra-1").text,
+                "BreadcrumbList")["itemListElement"]
+    assert len(story) == 3 and story[2]["name"].startswith("Центробанк")
+    for path in ("/istochnik/istochnik-1", "/glavnoe", "/o-proekte", "/kurs"):
+        assert len(_ld(client.get(path).text, "BreadcrumbList")["itemListElement"]) == 2, path
+    # одна разметка крошек на страницу
+    assert client.get("/novost/tsentrobank-azerbaydzhana-obyavil-kurs-manata-na-zavtra-1").text.count("BreadcrumbList") == 1
