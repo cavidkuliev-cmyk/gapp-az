@@ -352,3 +352,9 @@ def test_article_without_p_tags_uses_text_lines():
     assert body.count("\n") == 3 and "Başqa xəbərin" not in body
     assert "Əsas" not in body
     assert media and media[0]["url"] == "https://azxeber.com/photo/1.jpg"
+
+
+def test_first_photo_loads_at_once_with_title_as_alt(conn):
+    page = _story_page(conn).text
+    assert '<img src="https://s.az/img/a.jpg" alt="В Баку открыли метро" fetchpriority="high"' in page
+    assert '<img src="https://s.az/img/b.jpg" alt="" loading="lazy"' in page

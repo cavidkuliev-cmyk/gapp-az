@@ -11,6 +11,7 @@ from xml.sax.saxutils import escape
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exception_handlers import http_exception_handler as default_http_exception_handler
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.exceptions import RequestValidationError
 from starlette.routing import Match
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -227,6 +228,8 @@ def source_page(request: Request, lang: str, slug: str, page: int):
             "WHERE a.source_id = ? AND st.hidden = 0 ORDER BY a.published_at DESC LIMIT ? OFFSET ?",
             (source["name"], source["id"], PAGE_SIZE + 1, (page - 1) * PAGE_SIZE),
         ).fetchall()
+    if page > 1 and not rows:
+        raise HTTPException(404)
     return render(
         request, "list.html", lang, feed=rows[:PAGE_SIZE], page=page, has_next=len(rows) > PAGE_SIZE,
         heading=source["name"], base_path=source["path"], site_link=source["site"],
@@ -274,6 +277,8 @@ def build_home(request: Request, lang: str, page: int):
     with db.session() as conn:
         top = top_stories(conn, lang)
         feed, has_next = story_list(conn, lang, None, page)
+        if page > 1 and not feed:
+            raise HTTPException(404)
         sources = active_sources(conn, lang)
         popular = most_read(conn, lang) if page == 1 else []
         views.count(conn, request, section="home")
@@ -293,6 +298,8 @@ def rubric_page(request: Request, lang: str, slug: str, page: int):
     path = L["rubric"] + slug
     with db.session() as conn:
         feed, has_next = story_list(conn, lang, slug, page)
+        if page > 1 and not feed:
+            raise HTTPException(404)
         top = top_stories(conn, lang, slug, 5) if page == 1 else []
         views.count(conn, request, section="rubric")
     return render(
@@ -317,7 +324,7 @@ def story_page(request: Request, slug_id: str):
             return RedirectResponse(story_path(item), status_code=301)
         views.count(conn, request, item["id"])
         articles = conn.execute(
-            "SELECT a.*, COALESCE(NULLIF(s.title, ''), s.name) AS source_name, s.show_text "
+            "SELECT a.*, COALESCE(NULLIF(s.title, ''), s.name) AS source_name, s.site AS source_site, s.show_text "
             "FROM articles a JOIN sources s ON s.id = a.source_id "
             "WHERE a.story_id = ? ORDER BY a.published_at",
             (item["id"],),
@@ -335,7 +342,9 @@ def story_page(request: Request, slug_id: str):
                       for a in articles if a["body"] and a["show_text"]]
         if candidates:
             row, blocks = max(candidates, key=lambda c: sum(b["kind"] != "p" for b in c[1]))
-            full = {"row": row, "blocks": blocks}
+            # Первое фото в начале текста видно сразу: его грузим без задержки и подписываем заголовком.
+            first_image = next((i for i, b in enumerate(blocks[:3]) if b["kind"] == "image"), -1)
+            full = {"row": row, "blocks": blocks, "first_image": first_image}
     return render(
         request, "story.html", item["lang"], story=item, articles=articles, related=related, full=full, og_image=item["image"] or None,
         indexable=indexable, active_rubric=item["rubric"],
@@ -505,7 +514,34 @@ async def http_error(request: Request, exc: StarletteHTTPException):
         return RedirectResponse(path.rstrip("/") + query, status_code=301)
     if exc.status_code == 410 or (exc.status_code == 404 and LEGACY_URL.match(path) and "/xeber/" not in path):
         return HTMLResponse(GONE_BODY, status_code=410)
+    if exc.status_code == 404:
+        return not_found_page(request)
     return await default_http_exception_handler(request, exc)
+
+
+def not_found_page(request: Request) -> HTMLResponse:
+    """Обычная страница 404 с меню и свежими новостями вместо технического ответа."""
+    path = request.url.path
+    lang = "az" if path == "/az" or path.startswith("/az/") else "ru"
+    try:
+        with db.session() as conn:
+            fresh = conn.execute(
+                "SELECT * FROM stories WHERE lang = ? AND hidden = 0 AND source_count >= ? "
+                "ORDER BY last_at DESC LIMIT 10", (lang, config.INDEX_MIN_SOURCES)).fetchall()
+    except Exception:  # страница ошибки не должна падать из-за базы
+        fresh = []
+    L = config.I18N[lang]
+    response = render(request, "error.html", lang, fresh=fresh, title=f"{L['notfound_h']} | Gapp.az",
+                      description=L["notfound_text"], canonical=path, robots="noindex, follow")
+    response.status_code = 404
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def bad_params(request: Request, exc: RequestValidationError):
+    """Неверный параметр в адресе (?page=abc, ?page=9999) отвечает обычной страницей 404."""
+    return not_found_page(request)
 
 
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
