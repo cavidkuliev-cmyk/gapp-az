@@ -1,0 +1,151 @@
+"""Свои пересказы сюжетов через Claude API (без настоящих запросов)."""
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import anthropic
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from gapp import config, db, recap
+from gapp.collector import ingest
+
+NOW = datetime.now(timezone.utc)
+TEXT = ("Президент Азербайджана провёл встречу с делегацией в Баку. Стороны обсудили транспортные проекты и "
+        "энергетику. Одни издания пишут о трёх подписанных документах, другие о двух.")
+
+
+class FakeMessages:
+    def __init__(self, reply=TEXT, error=None, stop="end_turn"):
+        self.reply, self.error, self.stop, self.calls = reply, error, stop, []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error:
+            raise self.error
+        return SimpleNamespace(stop_reason=self.stop, content=[
+            SimpleNamespace(type="thinking", thinking=""), SimpleNamespace(type="text", text=self.reply)])
+
+
+def fake(**kw):
+    return SimpleNamespace(messages=FakeMessages(**kw))
+
+
+def api_error(cls, status):
+    req = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    return cls("ошибка", response=httpx.Response(status, request=req), body=None)
+
+
+@pytest.fixture()
+def conn(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setattr(config, "RECAP_ON", True)
+    c = db.connect()
+    for n in range(1, 6):
+        c.execute("INSERT INTO sources(id, name, site) VALUES(?, ?, ?)", (n, f"Издание {n}", f"https://s{n}.az"))
+    c.execute("INSERT INTO sources(id, name, site, lang) VALUES(9, 'Nəşr', 'https://az.az', 'az')")
+    c.execute("INSERT INTO sources(id, name, site, lang) VALUES(8, 'Nəşr 2', 'https://az2.az', 'az')")
+    c.commit()
+    yield c
+    c.close()
+
+
+def add(conn, source, title, hours_ago=1, summary="Анонс события"):
+    ingest(conn, source, {"title": title, "url": f"https://s{source}.az/{abs(hash((title, hours_ago, source)))}",
+                          "summary": summary, "image": "", "rubric": "politika",
+                          "published_at": NOW - timedelta(hours=hours_ago)}, NOW)
+    conn.commit()
+
+
+def story(conn, title_part):
+    return conn.execute("SELECT * FROM stories WHERE title LIKE ?", (f"%{title_part}%",)).fetchone()
+
+
+def test_only_multi_source_stories_get_a_recap(conn):
+    add(conn, 1, "Президент принял делегацию из Турции в Баку")
+    add(conn, 2, "Президент принял делегацию из Турции в Баку сегодня")
+    add(conn, 3, "В Гяндже прошёл фестиваль гранатов")
+    client = fake()
+    assert recap.run(conn, NOW, client) == {"recap": 1, "recap_failed": 0}
+    s = story(conn, "делегацию")
+    assert s["source_count"] == 2 and s["recap"] == TEXT and s["recap_sources"] == 2
+    assert story(conn, "Гяндже")["recap"] == ""
+    call = client.messages.calls[0]
+    assert call["model"] == "claude-haiku-5-5" and call["output_config"] == {"effort": "low"}
+    assert "Издание 1" in call["messages"][0]["content"] and "Издание 2" in call["messages"][0]["content"]
+    assert call["system"].startswith("Ты редактор")
+    # Второй обход ничего не пишет: текст сохранён, повторно не платим.
+    assert recap.run(conn, NOW, client) == {"recap": 0, "recap_failed": 0}
+    assert len(client.messages.calls) == 1
+
+
+def test_az_story_gets_az_prompt(conn):
+    add(conn, 9, "Prezident Türkiyə nümayəndə heyətini qəbul edib")
+    add(conn, 8, "Prezident Türkiyə nümayəndə heyətini qəbul edib - Bakıda")
+    client = fake(reply="Prezident Bakıda Türkiyə nümayəndə heyəti ilə görüşüb. Tərəflər nəqliyyat və enerji "
+                        "layihələrini müzakirə ediblər.")
+    assert recap.run(conn, NOW, client)["recap"] == 1
+    assert client.messages.calls[0]["system"].startswith("Sən Gapp.az")
+
+
+def test_off_without_key_and_daily_cap(conn, monkeypatch):
+    topics = ["Землетрясение в Шамахы", "Футбольный клуб Карабах выиграл", "Курс маната к доллару сохранён",
+              "В Гяндже открыли новый мост"]
+    for t in topics:
+        add(conn, 1, f"{t} сегодня утром")
+        add(conn, 2, f"{t} сегодня утром: подробности")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
+    client = fake()
+    assert recap.run(conn, NOW, client) == {"recap": 0, "recap_failed": 0} and not client.messages.calls
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setattr(config, "RECAP_DAILY_LIMIT", 3)
+    assert recap.run(conn, NOW, client)["recap"] == 3
+    assert recap.run(conn, NOW, client)["recap"] == 0               # лимит суток исчерпан
+    assert recap.run(conn, NOW + timedelta(hours=25), client)["recap"] == 1
+
+
+def test_api_errors_do_not_mark_stories(conn):
+    add(conn, 1, "Президент принял делегацию из Турции в Баку")
+    add(conn, 2, "Президент принял делегацию из Турции в Баку сегодня")
+    for err in (api_error(anthropic.AuthenticationError, 401), api_error(anthropic.BadRequestError, 400),
+                api_error(anthropic.InternalServerError, 529)):
+        assert recap.run(conn, NOW, fake(error=err)) == {"recap": 0, "recap_failed": 0}
+    assert story(conn, "делегацию")["recap_at"] == ""                 # попробуем снова в следующий обход
+    # Отказ модели помечает сюжет, чтобы не платить за него бесконечно.
+    assert recap.run(conn, NOW, fake(stop="refusal"))["recap_failed"] == 1
+    assert story(conn, "делегацию")["recap_at"] != ""
+
+
+def test_recap_refreshed_when_sources_double(conn):
+    add(conn, 1, "Президент принял делегацию из Турции в Баку")
+    add(conn, 2, "Президент принял делегацию из Турции в Баку сегодня")
+    assert recap.run(conn, NOW, fake())["recap"] == 1
+    add(conn, 3, "Президент принял делегацию из Турции в Баку днём")
+    assert recap.run(conn, NOW, fake())["recap"] == 0                 # 3 из 2: ещё не вдвое
+    add(conn, 4, "Президент принял делегацию из Турции в Баку вечером")
+    assert story(conn, "делегацию")["source_count"] == 4
+    assert recap.run(conn, NOW, fake(reply=TEXT + " Подробности уточняются."))["recap"] == 1
+    assert story(conn, "делегацию")["recap_sources"] == 4
+
+
+def test_story_page_shows_recap_and_uses_it_for_description(conn):
+    from gapp.web import app, story_path
+    add(conn, 1, "Президент принял делегацию из Турции в Баку")
+    add(conn, 2, "Президент принял делегацию из Турции в Баку сегодня")
+    s = story(conn, "делегацию")
+    web = TestClient(app)
+    page = web.get(story_path(s)).text
+    assert 'class="recap"' not in page
+    recap.run(conn, NOW, fake())
+    page = web.get(story_path(s)).text
+    assert 'class="recap"' in page and "Кратко" in page and "Пересказ Gapp.az · 2 источника" in page
+    assert TEXT in page
+    desc = page.split('<meta name="description" content="')[1].split('"')[0]
+    assert desc.startswith("Президент Азербайджана провёл встречу") and len(desc) <= 160 and desc.endswith("…")
+
+
+def test_clean_trims_long_text():
+    long = "Первое предложение о событии. " * 60
+    out = recap.clean(f"«{long}»")
+    assert len(out) <= recap.TEXT_LIMIT and out.endswith(".") and not out.startswith("«")

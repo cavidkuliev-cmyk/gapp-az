@@ -13,7 +13,7 @@ import feedparser
 import httpx
 import yaml
 
-from . import config, db, digest, facebook, info, scrape, telegram, trends, videos
+from . import config, db, digest, facebook, info, recap, scrape, telegram, trends, videos
 from .textutil import (
     LANGS,
     canonical_url,
@@ -528,6 +528,10 @@ def collect_once(conn: sqlite3.Connection, client: httpx.Client | None = None) -
             stats.update(digest.run(conn, client, now_utc()))
         except Exception:  # сбой дайджеста не должен мешать сбору новостей
             log.exception("дайджест дня упал")
+        try:
+            stats.update(recap.run(conn, now_utc()))
+        except Exception:  # сбой пересказов не должен мешать сбору новостей
+            log.exception("пересказы сюжетов упали")
     finally:
         if own_client:
             client.close()
