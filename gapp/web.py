@@ -105,7 +105,14 @@ templates.env.filters["ago_label"] = ago_label
 templates.env.filters["full_time"] = full_time
 templates.env.filters["baku_iso"] = baku_iso
 templates.env.filters["sources_label"] = sources_label
-templates.env.globals.update(site_url=config.SITE_URL, ga_id=config.GA_ID, telegram_public=config.TELEGRAM_PUBLIC, story_path=story_path, i18n=config.I18N)
+def crumbs_ld(crumbs, L) -> list[dict]:
+    """Хлебные крошки для Google: «Главная» и дальше путь до этой страницы."""
+    items = [(L["main"], L["home"]), *crumbs]
+    return [{"@type": "ListItem", "position": n, "name": name, "item": config.SITE_URL + path}
+            for n, (name, path) in enumerate(items, 1)]
+
+
+templates.env.globals.update(crumbs_ld=crumbs_ld, site_url=config.SITE_URL, ga_id=config.GA_ID, telegram_public=config.TELEGRAM_PUBLIC, story_path=story_path, i18n=config.I18N)
 admin.templates.env.globals["story_path"] = story_path
 
 
@@ -235,7 +242,7 @@ def source_page(request: Request, lang: str, slug: str, page: int):
         heading=source["name"], base_path=source["path"], site_link=source["site"],
         title=L["source_title"].format(name=source["name"]),
         description=L["source_desc"].format(name=source["name"]),
-        canonical=paged(source["path"], page),
+        canonical=paged(source["path"], page), crumbs=[(source["name"], source["path"])],
     )
 
 
@@ -306,7 +313,7 @@ def rubric_page(request: Request, lang: str, slug: str, page: int):
         request, "list.html", lang, feed=feed, top=top, page=page, has_next=has_next, heading=name,
         base_path=path, active_rubric=slug,
         title=L["rubric_title"].format(name=name), description=L["rubric_desc"].format(name=name),
-        canonical=paged(path, page),
+        canonical=paged(path, page), crumbs=[(name, path)],
         alternates={code: config.I18N[code]["rubric"] + slug for code in config.LANGS} if page == 1 else None,
     )
 
@@ -379,7 +386,7 @@ def about_page(request: Request, lang: str):
     L = config.I18N[lang]
     return render(
         request, "about.html", lang, title=L["about_title"], description=L["about_desc"],
-        canonical=L["about"],
+        canonical=L["about"], crumbs=[(L["about_link"], L["about"])],
         alternates={code: config.I18N[code]["about"] for code in config.LANGS},
     )
 
@@ -405,7 +412,7 @@ def main_news_page(request: Request, lang: str):
     return render(
         request, "list.html", lang, feed=feed, page=1, has_next=False, heading=L["top"], intro=L["top_note"],
         base_path=L["main_news"], title=L["main_news_title"], description=L["main_news_desc"],
-        canonical=L["main_news"],
+        canonical=L["main_news"], crumbs=[(L["top"], L["main_news"])],
         alternates={code: config.I18N[code]["main_news"] for code in config.LANGS},
     )
 
@@ -428,7 +435,7 @@ def trends_page(request: Request, lang: str):
         views.count(conn, request, section="trends")
     return render(
         request, "trends.html", lang, trends=items, title=L["trends_title"], description=L["trends_desc"],
-        canonical=L["trends_path"], robots="index, follow" if items else "noindex, follow",
+        canonical=L["trends_path"], crumbs=[(L["trends"], L["trends_path"])], robots="index, follow" if items else "noindex, follow",
         alternates={code: config.I18N[code]["trends_path"] for code in config.LANGS},
     )
 
@@ -464,7 +471,7 @@ def digest_page(request: Request, lang: str, day: str | None = None):
         request, "digest.html", lang, digest=item, date=date, archive=[d for d in archive if not item or d != item["day"]],
         day_label=lambda d: digest.date_label(d, lang),
         title=L["digest_title"].format(date=date) if item else f"{L['digest_link']} | Gapp.az",
-        description=L["digest_desc"], canonical=path,
+        description=L["digest_desc"], canonical=path, crumbs=[(L["digest_link"], L["digest"])] + ([(date or day, path)] if day else []),
         robots="index, follow, max-image-preview:large" if item else "noindex, follow",
         alternates=None if day else {code: config.I18N[code]["digest"] for code in config.LANGS},
     )
@@ -648,7 +655,7 @@ def info_page(request: Request, lang: str):
     return render(
         request, "info.html", lang, rates=data["rates"], weather=weather, days=days,
         now_text=info.condition((weather or {}).get("symbol", ""), lang), currencies=info.CURRENCIES,
-        title=L["info_title"], description=L["info_desc"], canonical=L["info"],
+        title=L["info_title"], description=L["info_desc"], canonical=L["info"], crumbs=[(L["info_link"], L["info"])],
         alternates={code: config.I18N[code]["info"] for code in config.LANGS},
     )
 
