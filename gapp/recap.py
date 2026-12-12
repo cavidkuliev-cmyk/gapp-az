@@ -36,7 +36,8 @@ SYSTEM = {
         "событии: название издания, заголовок, анонс и начало текста. Напиши краткий пересказ события на "
         "русском языке: три-пять предложений, от 350 до 700 знаков, одним абзацем. Сведи вместе, что сообщают "
         "разные издания: кто, что, где, когда, ключевые цифры и цитаты официальных лиц. Если издания расходятся "
-        "в цифрах или деталях, скажи об этом и назови, кто что сообщает. Пиши нейтрально: без оценок, без мнений, "
+        "в цифрах или деталях, скажи об этом и назови, кто что сообщает. Не пиши о самих изданиях и их "
+        "материалах: насколько они подробны, обновлялись ли, что в них чего-то нет. Пиши нейтрально: без оценок, без мнений, "
         "без прогнозов и без обращений к читателю. Используй только факты из присланных материалов, ничего не "
         "добавляй от себя. Не копируй предложения из материалов дословно, пиши своими словами. Если издания "
         "ни в чём не расходятся, ничего об этом не пиши. "
@@ -48,7 +49,8 @@ SYSTEM = {
         "materialı verilir: nəşrin adı, başlıq, anons və mətnin əvvəli. Hadisənin qısa xülasəsini Azərbaycan "
         "dilində yaz: üç-beş cümlə, 350-700 işarə, bir abzas. Müxtəlif nəşrlərin yazdıqlarını birləşdir: kim, "
         "nə, harada, nə vaxt, əsas rəqəmlər və rəsmi şəxslərin sitatları. Nəşrlər rəqəmlərdə və ya detallarda "
-        "fərqlənirsə, bunu qeyd et və kimin nə yazdığını göstər. Neytral yaz: qiymətləndirmə, fikir, proqnoz və "
+        "fərqlənirsə, bunu qeyd et və kimin nə yazdığını göstər. Nəşrlərin özləri və materialları haqqında "
+        "yazma: nə qədər ətraflı olduqları, yenilənib-yenilənmədikləri, nəyin olmadığı. Neytral yaz: qiymətləndirmə, fikir, proqnoz və "
         "oxucuya müraciət olmadan. Yalnız göndərilən materiallardakı faktlardan istifadə et, özündən heç nə "
         "əlavə etmə. Materiallardan cümlələri sözbəsöz köçürmə, öz sözlərinlə yaz. Nəşrlər heç nədə "
         "fərqlənmirsə, bu barədə heç nə yazma. "
@@ -105,19 +107,47 @@ def build_prompt(articles) -> str:
 # Служебные приписки модели («--- Примечание: ...», «**Qeyd:** ...»): всё начиная с них отрезаем.
 TAIL = re.compile(r"\s*(?:-{3,}|\*{0,2}(?:Примечание|Замечание|Комментарий|Qeyd|Note)\s*:).*$",
                   re.IGNORECASE | re.DOTALL)
-# Признаки такой приписки в уже сохранённом тексте: такие пересказы пишутся заново.
-BAD_SQL = "recap LIKE '%---%' OR recap LIKE '%**%' OR recap LIKE '%#%'"
+# Предложения о самих материалах, а не о событии: «новость на момент публикации обновлялась»,
+# «издания сообщают только о факте ..., без подробностей».
+META_SENTENCE = re.compile(
+    r"(на момент публикации|обновлял[аи]?с[ья]|без подробностей|подробности не (приводятся|сообщаются)|"
+    r"dərc (zamanı|anında)|yenilənirdi|yenilənib|təfərrüat(lar)? verilməyib|ətraflı məlumat verilmir)", re.IGNORECASE)
+META_SUBJECT = re.compile(r"(новост|издани|материал|сообщают|пишут|nəşr|xəbər|material)", re.IGNORECASE)
 
 
 def clean(text: str) -> str:
     text = TAIL.sub("", text)
     text = re.sub(r"[*_#`]+", "", text)                 # разметка Markdown
     text = " ".join(text.split()).strip().strip('"«»').strip()
+    parts = re.split(r"(?<=[.!?…])\s+", text)
+    kept = [p for n, p in enumerate(parts) if n == 0 or not (META_SENTENCE.search(p) and META_SUBJECT.search(p))]
+    text = " ".join(kept)
     if len(text) > TEXT_LIMIT:
         cut = text[:TEXT_LIMIT]
         end = cut.rfind(". ")
         text = cut[:end + 1] if end > 200 else cut
     return text
+
+
+_rechecked = False
+
+
+def recheck_stored(conn) -> None:
+    """Раз за процесс прогоняет сохранённые пересказы через clean(): приписки, появившиеся до исправления
+    чистки, убираются без нового запроса к модели. Слишком короткий остаток пишется заново."""
+    global _rechecked
+    if _rechecked:
+        return
+    for row in conn.execute("SELECT id, recap FROM stories WHERE recap != ''").fetchall():
+        text = clean(row["recap"])
+        if text == row["recap"]:
+            continue
+        if len(text) >= 80:
+            conn.execute("UPDATE stories SET recap = ? WHERE id = ?", (text, row["id"]))
+        else:
+            conn.execute("UPDATE stories SET recap_at = '' WHERE id = ?", (row["id"],))
+    conn.commit()
+    _rechecked = True
 
 
 def write_one(client: anthropic.Anthropic, articles, lang: str) -> str:
@@ -158,9 +188,7 @@ def run(conn, now: datetime, client: anthropic.Anthropic | None = None) -> dict:
     stats = {"recap": 0, "recap_failed": 0}
     if not enabled():
         return stats
-    # Пересказы с приписками или разметкой (написанные до исправления) отправляем на перезапись.
-    conn.execute(f"UPDATE stories SET recap_at = '' WHERE recap != '' AND ({BAD_SQL})")
-    conn.commit()
+    recheck_stored(conn)
     budget = min(config.RECAP_PER_PASS, config.RECAP_DAILY_LIMIT - used_today(conn, now))
     if budget <= 0:
         return stats
