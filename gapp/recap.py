@@ -16,6 +16,7 @@
 Проверка: python -m gapp.recap (состояние), python -m gapp.recap --one (написать один пересказ и показать).
 """
 import logging
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 
@@ -37,8 +38,10 @@ SYSTEM = {
         "разные издания: кто, что, где, когда, ключевые цифры и цитаты официальных лиц. Если издания расходятся "
         "в цифрах или деталях, скажи об этом и назови, кто что сообщает. Пиши нейтрально: без оценок, без мнений, "
         "без прогнозов и без обращений к читателю. Используй только факты из присланных материалов, ничего не "
-        "добавляй от себя. Не копируй предложения из материалов дословно, пиши своими словами. "
-        "Ответ: только текст пересказа, без заголовка и пояснений."
+        "добавляй от себя. Не копируй предложения из материалов дословно, пиши своими словами. Если издания "
+        "ни в чём не расходятся, ничего об этом не пиши. "
+        "Ответ: только текст пересказа обычным текстом, без заголовка, без примечаний, без пояснений "
+        "о материалах и без разметки Markdown."
     ),
     "az": (
         "Sən Gapp.az xəbər aqreqatorunun redaktorusan. Sənə eyni hadisə haqqında müxtəlif nəşrlərin bir neçə "
@@ -47,8 +50,9 @@ SYSTEM = {
         "nə, harada, nə vaxt, əsas rəqəmlər və rəsmi şəxslərin sitatları. Nəşrlər rəqəmlərdə və ya detallarda "
         "fərqlənirsə, bunu qeyd et və kimin nə yazdığını göstər. Neytral yaz: qiymətləndirmə, fikir, proqnoz və "
         "oxucuya müraciət olmadan. Yalnız göndərilən materiallardakı faktlardan istifadə et, özündən heç nə "
-        "əlavə etmə. Materiallardan cümlələri sözbəsöz köçürmə, öz sözlərinlə yaz. "
-        "Cavab: yalnız xülasənin mətni, başlıq və izahat olmadan."
+        "əlavə etmə. Materiallardan cümlələri sözbəsöz köçürmə, öz sözlərinlə yaz. Nəşrlər heç nədə "
+        "fərqlənmirsə, bu barədə heç nə yazma. "
+        "Cavab: yalnız xülasənin sadə mətni, başlıq, qeyd, materiallar haqqında izahat və Markdown işarələri olmadan."
     ),
 }
 
@@ -98,7 +102,16 @@ def build_prompt(articles) -> str:
     return "\n\n".join(parts)
 
 
+# Служебные приписки модели («--- Примечание: ...», «**Qeyd:** ...»): всё начиная с них отрезаем.
+TAIL = re.compile(r"\s*(?:-{3,}|\*{0,2}(?:Примечание|Замечание|Комментарий|Qeyd|Note)\s*:).*$",
+                  re.IGNORECASE | re.DOTALL)
+# Признаки такой приписки в уже сохранённом тексте: такие пересказы пишутся заново.
+BAD_SQL = "recap LIKE '%---%' OR recap LIKE '%**%' OR recap LIKE '%#%'"
+
+
 def clean(text: str) -> str:
+    text = TAIL.sub("", text)
+    text = re.sub(r"[*_#`]+", "", text)                 # разметка Markdown
     text = " ".join(text.split()).strip().strip('"«»').strip()
     if len(text) > TEXT_LIMIT:
         cut = text[:TEXT_LIMIT]
@@ -145,6 +158,9 @@ def run(conn, now: datetime, client: anthropic.Anthropic | None = None) -> dict:
     stats = {"recap": 0, "recap_failed": 0}
     if not enabled():
         return stats
+    # Пересказы с приписками или разметкой (написанные до исправления) отправляем на перезапись.
+    conn.execute(f"UPDATE stories SET recap_at = '' WHERE recap != '' AND ({BAD_SQL})")
+    conn.commit()
     budget = min(config.RECAP_PER_PASS, config.RECAP_DAILY_LIMIT - used_today(conn, now))
     if budget <= 0:
         return stats

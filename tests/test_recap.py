@@ -149,3 +149,20 @@ def test_clean_trims_long_text():
     long = "Первое предложение о событии. " * 60
     out = recap.clean(f"«{long}»")
     assert len(out) <= recap.TEXT_LIMIT and out.endswith(".") and not out.startswith("«")
+
+
+def test_clean_drops_model_notes_and_markdown():
+    raw = ("Prezident **Tramp** Zelenski ilə danışıb. Söhbət 50 dəqiqə çəkib. --- **Qeyd:** Materiallar arasında "
+           "fərq yoxdur: hər iki nəşr eyni mətni əks etdirir.")
+    assert recap.clean(raw) == "Prezident Tramp Zelenski ilə danışıb. Söhbət 50 dəqiqə çəkib."
+    assert recap.clean(TEXT + "\n\nПримечание: издания не расходятся.") == TEXT
+
+
+def test_stored_bad_recap_is_rewritten(conn):
+    add(conn, 1, "Президент принял делегацию из Турции в Баку")
+    add(conn, 2, "Президент принял делегацию из Турции в Баку сегодня")
+    assert recap.run(conn, NOW, fake())["recap"] == 1
+    conn.execute("UPDATE stories SET recap = ? ", (TEXT + " --- **Qeyd:** fərq yoxdur.",))
+    conn.commit()
+    assert recap.run(conn, NOW, fake())["recap"] == 1
+    assert story(conn, "делегацию")["recap"] == TEXT
