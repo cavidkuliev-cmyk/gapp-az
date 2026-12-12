@@ -233,6 +233,26 @@ def _strip_title_prefix(para: str, title: str) -> str:
     return " ".join(words[len(head):])
 
 
+def _letters(text: str) -> str:
+    return re.sub(r"[^\w]+", "", _norm(text))
+
+
+def missing_lead(summary: str, paragraphs: list[str], title: str = "") -> str:
+    """Анонс из ленты, которого нет в тексте статьи, или пустая строка.
+
+    Многие сайты (Haqqin.az и др.) ставят жирный лид отдельно от абзацев статьи, и он не попадает
+    в сохранённый текст. Анонс из ленты обычно и есть этот лид: возвращаем его, если он целый
+    (не обрезан многоточием), не повторяет заголовок и его начала нет в тексте.
+    """
+    summary = " ".join((summary or "").split())
+    if len(summary) < 60 or summary.endswith(("…", "...")) or is_junk_paragraph(summary):
+        return ""
+    head = _letters(summary)[:60]
+    if not head or head == _letters(title)[:60]:
+        return ""
+    return "" if head in _letters(" ".join(paragraphs[:3])) else summary
+
+
 def clean_paragraphs(paragraphs: list[str], title: str = "") -> list[str]:
     """Абзацы статьи без лишнего: подписей, рекламы, ссылок на соцсети, повторов и заголовка."""
     result: list[str] = []

@@ -68,3 +68,17 @@ def test_leading_url_and_repeated_title_are_cut():
     # Без адреса и заголовка абзац не трогаем, и заголовок в середине текста тоже.
     plain = ["Сегодня " + title + " и ещё много слов дальше по тексту статьи."]
     assert clean_paragraphs(plain, title) == plain
+
+
+def test_lead_outside_body_is_restored_from_feed_summary():
+    from gapp.textutil import missing_lead
+    lead = ("Более 130 тысяч человек приняли участие в массовых акциях протеста против ультраправой партии "
+            "«Альтернатива для Германии» (АдГ). Такую цифру приводит организация Campact.")
+    body = ["Отмечается, что демонстранты требуют проверить возможность запрета партии.",
+            "Организатором протестов выступила инициатива PRÜF."]
+    assert missing_lead(lead, body, "Массовые протесты в Германии") == lead
+    assert missing_lead(lead, [lead] + body) == ""                       # лид уже в тексте
+    assert missing_lead(lead[:120] + "…", body) == ""                    # обрезанный анонс не ставим
+    assert missing_lead("Коротко.", body) == ""
+    assert missing_lead("Массовые протесты в Германии собрали больше ста тысяч человек в сорока городах",
+                        body, "Массовые протесты в Германии собрали больше ста тысяч человек в сорока городах") == ""
