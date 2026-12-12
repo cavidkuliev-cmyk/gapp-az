@@ -148,10 +148,10 @@ def media_item(item: dict) -> dict:
     return {"kind": "link", "url": url}
 
 
-def full_blocks(body: str, media: list[dict]) -> list[dict]:
+def full_blocks(body: str, media: list[dict], title: str = "") -> list[dict]:
     """Абзацы статьи, между которыми расставлены её фото и видео."""
-    # Уже сохранённые тексты тоже чистим: подписи, реклама, «читайте также» не показываются.
-    paragraphs = textutil.clean_paragraphs(body.split("\n"))
+    # Уже сохранённые тексты тоже чистим: подписи, реклама, «читайте также», адрес и заголовок в начале.
+    paragraphs = textutil.clean_paragraphs(body.split("\n"), title)
     # Уже сохранённые вложения тоже чистим: значки, кнопки и реклама не показываются.
     items = [media_item(m) for m in scrape.dedupe_images(
         [m for m in media if m.get("type") == "video" or not scrape.is_junk_media(m.get("url", ""))])]
@@ -354,7 +354,7 @@ def story_page(request: Request, slug_id: str):
     full = None
     if config.SHOW_FULL_TEXT:
         # Из источников сюжета берём статью с самым богатым набором фото (при равенстве самую раннюю).
-        candidates = [(a, full_blocks(a["body"], json.loads(a["media"] or "[]")))
+        candidates = [(a, full_blocks(a["body"], json.loads(a["media"] or "[]"), a["title"]))
                       for a in articles if a["body"] and a["show_text"]]
         if candidates:
             row, blocks = max(candidates, key=lambda c: sum(b["kind"] != "p" for b in c[1]))

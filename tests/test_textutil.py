@@ -55,3 +55,16 @@ def test_clean_text_keeps_punctuation_next_to_inline_tags():
     from gapp.textutil import clean_text
 
     assert clean_text("Хвост <b>статьи</b>. А <a href='x'>ссылка</a>, да.<p>Новый</p>абзац") == "Хвост статьи. А ссылка, да. Новый абзац"
+
+
+def test_leading_url_and_repeated_title_are_cut():
+    from gapp.textutil import clean_paragraphs
+    title = "В Майами при участии Президента Ильхама Алиева подписан ряд документов - ФОТО"
+    body = ["https://news.day.az/officialchronicle/1881188.html " + title + " 12 декабря в Майами при участии "
+            "Президента Азербайджанской Республики Ильхама Алиева был подписан ряд документов.", "Второй абзац."]
+    first = ("12 декабря в Майами при участии Президента Азербайджанской Республики Ильхама Алиева был подписан ряд "
+             "документов.")
+    assert clean_paragraphs(body, title) == [first, "Второй абзац."]
+    # Без адреса и заголовка абзац не трогаем, и заголовок в середине текста тоже.
+    plain = ["Сегодня " + title + " и ещё много слов дальше по тексту статьи."]
+    assert clean_paragraphs(plain, title) == plain

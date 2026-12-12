@@ -158,11 +158,21 @@ def test_clean_drops_model_notes_and_markdown():
     assert recap.clean(TEXT + "\n\nПримечание: издания не расходятся.") == TEXT
 
 
-def test_stored_bad_recap_is_rewritten(conn):
+def test_stored_bad_recap_is_cleaned_without_new_request(conn, monkeypatch):
     add(conn, 1, "Президент принял делегацию из Турции в Баку")
     add(conn, 2, "Президент принял делегацию из Турции в Баку сегодня")
     assert recap.run(conn, NOW, fake())["recap"] == 1
     conn.execute("UPDATE stories SET recap = ? ", (TEXT + " --- **Qeyd:** fərq yoxdur.",))
     conn.commit()
-    assert recap.run(conn, NOW, fake())["recap"] == 1
-    assert story(conn, "делегацию")["recap"] == TEXT
+    monkeypatch.setattr(recap, "_rechecked", False)
+    client = fake()
+    recap.run(conn, NOW, client)
+    assert story(conn, "делегацию")["recap"] == TEXT and not client.messages.calls
+
+
+def test_clean_drops_remarks_about_the_sources():
+    raw = (TEXT + " Day.az и Trend сообщают только о факте подписания ряда документов, без подробностей; "
+           "новость на момент публикации обновлялась.")
+    assert recap.clean(raw) == TEXT
+    keep = TEXT + " Министр выступил без подробностей о сроках."
+    assert recap.clean(keep) == keep                     # о событии, а не об изданиях: оставляем
