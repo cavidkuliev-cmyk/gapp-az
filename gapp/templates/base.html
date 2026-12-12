@@ -9,8 +9,8 @@
 <link rel="canonical" href="{{ site_url }}{{ canonical }}">
 <link rel="alternate" type="application/rss+xml" title="Gapp.az" href="{{ site_url }}{{ L.rss }}">
 {% if alternates %}{% for code, path in alternates.items() %}<link rel="alternate" hreflang="{{ code }}" href="{{ site_url }}{{ path }}">
-{% endfor %}{% endif %}
-<meta property="og:site_name" content="Gapp.az">
+{% endfor %}<link rel="alternate" hreflang="x-default" href="{{ site_url }}{{ alternates.ru }}">
+{% endif %}<meta property="og:site_name" content="Gapp.az">
 <meta property="og:title" content="{{ title }}">
 <meta property="og:description" content="{{ description }}">
 <meta property="og:url" content="{{ site_url }}{{ canonical }}">
