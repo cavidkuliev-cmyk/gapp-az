@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block head %}<meta property="og:type" content="article">
 {% set author_row = full.row if full else articles[0] %}
-<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "NewsArticle", "headline": story.title, "description": story.summary or story.title, "author": {"@type": "Organization", "name": author_row.source_name, "url": author_row.source_site}, "datePublished": story.first_at | baku_iso, "dateModified": story.last_at | baku_iso, "inLanguage": lang, "mainEntityOfPage": site_url ~ canonical, "publisher": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/", "logo": {"@type": "ImageObject", "url": site_url ~ "/static/icon-512.png"}}, "image": [story.image or (site_url ~ "/static/og-default.png")], "isBasedOn": articles | map(attribute="url") | list} | tojson }}</script>
+<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "NewsArticle", "headline": story.title, "description": story.recap or story.summary or story.title, "author": {"@type": "Organization", "name": author_row.source_name, "url": author_row.source_site}, "datePublished": story.first_at | baku_iso, "dateModified": story.last_at | baku_iso, "inLanguage": lang, "mainEntityOfPage": site_url ~ canonical, "publisher": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/", "logo": {"@type": "ImageObject", "url": site_url ~ "/static/icon-512.png"}}, "image": [story.image or (site_url ~ "/static/og-default.png")], "isBasedOn": articles | map(attribute="url") | list} | tojson }}</script>
 <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": L.main, "item": site_url ~ L.home}, {"@type": "ListItem", "position": 2, "name": L.rubric_names[story.rubric], "item": site_url ~ L.rubric ~ story.rubric}, {"@type": "ListItem", "position": 3, "name": story.title, "item": site_url ~ canonical}]} | tojson }}</script>{% endblock %}
 {% block content %}
 <main class="cols">
@@ -10,6 +10,13 @@
 <h1>{{ story.title }}</h1>
 <p class="muted" style="margin:0"><time datetime="{{ story.first_at | baku_iso }}">{{ story.first_at | full_time }}</time> · {{ story.source_count | sources_label(lang) }}</p>
 {% include "_share.html" %}
+{% if story.recap %}
+<section class="recap" aria-label="{{ L.recap_h }}">
+<h2>{{ L.recap_h }}</h2>
+<p>{{ story.recap }}</p>
+<p class="muted">{{ L.recap_note.format(n=story.recap_sources | sources_label(lang)) }}</p>
+</section>
+{% endif %}
 {% if full %}
 <section class="full">
 {% for b in full.blocks %}

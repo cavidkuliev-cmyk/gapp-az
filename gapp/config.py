@@ -83,6 +83,18 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # включаются отдельно: GAPP_DIGEST_AI=1 (нужен ещё ключ) и GAPP_DIGEST_TELEGRAM=1.
 DIGEST_AI = os.environ.get("GAPP_DIGEST_AI", "0") in ("1", "true", "yes")
 DIGEST_TELEGRAM = os.environ.get("GAPP_DIGEST_TELEGRAM", "0") in ("1", "true", "yes")
+
+# Свои пересказы сюжетов (gapp/recap.py). Работают, только если в .env есть ANTHROPIC_API_KEY.
+RECAP_ON = os.environ.get("GAPP_RECAP", "1") in ("1", "true", "yes")
+RECAP_MODEL = os.environ.get("GAPP_RECAP_MODEL", "claude-haiku-5-5")
+RECAP_MIN_SOURCES = int(os.environ.get("GAPP_RECAP_MIN_SOURCES", "2"))
+# Потолок запросов к Claude за сутки и за один обход: всплеск новостей не раздует счёт.
+RECAP_DAILY_LIMIT = int(os.environ.get("GAPP_RECAP_DAILY_LIMIT", "300"))
+RECAP_PER_PASS = int(os.environ.get("GAPP_RECAP_PER_PASS", "15"))
+# Пересказ переписывается, когда изданий стало вдвое больше, пока их меньше этого числа.
+RECAP_REFRESH_UNTIL = int(os.environ.get("GAPP_RECAP_REFRESH_UNTIL", "6"))
+# Насколько старые сюжеты дописывать.
+RECAP_BACKFILL_DAYS = int(os.environ.get("GAPP_RECAP_BACKFILL_DAYS", "30"))
 # Как часто обновлять список, минуты. Один запрос стоит 1 единицу из 10 000 в сутки.
 VIDEO_POLL_MINUTES = int(os.environ.get("GAPP_VIDEO_POLL_MINUTES", "60"))
 # В списке показываются ролики, опубликованные не раньше этого числа часов назад.
@@ -179,6 +191,7 @@ I18N = {
         "min_query": "Введите не меньше трёх букв.", "main": "Главная", "crumbs": "Навигация",
         "share": "Поделиться", "share_label": "Поделиться новостью",
         "tg_join": "Главные новости Азербайджана в нашем Telegram-канале", "tg_button": "Подписаться",
+        "recap_h": "Кратко", "recap_note": "Пересказ Gapp.az · {n}",
         "who": "Кто об этом пишет", "read_at": "Читать на сайте {name}", "photo": "Фото",
         "related_label": "Ещё по теме", "related": "{name}: ещё новости",
         "source_word": "Источник", "original": "оригинал статьи", "site_link": "Сайт издания",
@@ -235,6 +248,7 @@ I18N = {
         "min_query": "Ən azı üç hərf daxil edin.", "main": "Ana səhifə", "crumbs": "Naviqasiya",
         "share": "Paylaş", "share_label": "Xəbəri paylaş",
         "tg_join": "Azərbaycanın əsas xəbərləri Telegram kanalımızda", "tg_button": "Abunə ol",
+        "recap_h": "Qısaca", "recap_note": "Gapp.az xülasəsi · {n}",
         "who": "Bu barədə kim yazır", "read_at": "{name} saytında oxu", "photo": "Foto",
         "related_label": "Mövzu üzrə", "related": "{name}: digər xəbərlər",
         "source_word": "Mənbə", "original": "orijinal məqalə", "site_link": "Nəşrin saytı",

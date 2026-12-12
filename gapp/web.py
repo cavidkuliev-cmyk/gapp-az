@@ -87,6 +87,15 @@ def sources_label(n: int, lang: str = "ru") -> str:
     return plural(n, "источник", "источника", "источников")
 
 
+def meta_description(text: str, limit: int = 160) -> str:
+    """Описание для поиска: до limit знаков, обрезано по слову."""
+    text = " ".join((text or "").split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1]
+    return (cut[:cut.rfind(" ")] if " " in cut else cut).rstrip(",;:-—") + "…"
+
+
 def story_path(story) -> str:
     return f"{config.I18N[story['lang']]['story']}{story['slug']}-{story['id']}"
 
@@ -356,7 +365,7 @@ def story_page(request: Request, slug_id: str):
         request, "story.html", item["lang"], story=item, articles=articles, related=related, full=full, og_image=item["image"] or None,
         indexable=indexable, active_rubric=item["rubric"],
         title=f"{item['title']} | Gapp.az",
-        description=item["summary"] or item["title"],
+        description=meta_description(item["recap"] or item["summary"]) or item["title"],
         canonical=story_path(item),
         robots="index, follow, max-image-preview:large" if indexable else "noindex, follow",
     )

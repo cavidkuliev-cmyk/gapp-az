@@ -159,6 +159,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("videos", "is_az", "INTEGER NOT NULL DEFAULT 0"),   # название или язык ролика азербайджанские
         # Сюжет скрыт с сайта вручную (админка).
         ("stories", "hidden", "INTEGER NOT NULL DEFAULT 0"),
+        # Свой пересказ сюжета (gapp/recap.py): текст, когда написан или была попытка, от скольких изданий.
+        ("stories", "recap", "TEXT NOT NULL DEFAULT ''"),
+        ("stories", "recap_at", "TEXT NOT NULL DEFAULT ''"),
+        ("stories", "recap_sources", "INTEGER NOT NULL DEFAULT 0"),
     ):
         have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         if name not in have:
