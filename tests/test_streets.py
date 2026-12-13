@@ -128,3 +128,19 @@ def test_fetch_district_failure_does_not_stop_others(conn, monkeypatch):
 
     stats = streets.fetch(conn, httpx.Client(transport=httpx.MockTransport(broken)), refresh=True)
     assert stats == {"_failed": 1, "sabail": 2}
+
+
+def test_background_loads_one_missing_district(conn):
+    now = datetime(2026, 12, 13, 22, 0, tzinfo=timezone.utc)
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert streets.background(conn, now, client) == {}                  # объявлений нет, справочник не нужен
+    conn.execute("INSERT INTO outages(service, kind, day, day_end, district, slug, created_at, updated_at) "
+                 "VALUES('qaz', 'plan', '2026-12-14', '2026-12-14', 'sabail', 'x', '', '')")
+    conn.execute("DELETE FROM streets WHERE district = 'sabail'")
+    conn.execute("DELETE FROM meta")
+    assert streets.background(conn, now, client) == {"streets_loaded": 2}
+    conn.execute("DELETE FROM streets WHERE district = 'sabail'")
+    assert streets.background(conn, now + timedelta(minutes=5), client) == {}     # ещё рано
+    down = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(502)))
+    assert streets.background(conn, now + timedelta(minutes=25), down) == {}      # сбой не роняет сборщик
+    assert streets.background(conn, now + timedelta(minutes=50), client) == {"streets_loaded": 2}
