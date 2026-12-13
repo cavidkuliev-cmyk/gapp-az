@@ -572,6 +572,9 @@ def _same(row, service: str, seg: Segment) -> bool:
     if row["settlement"] and seg.settlement:
         return row["settlement"] == seg.settlement
     a, b = _street_keys(json.loads(row["streets"])), _street_keys(seg.streets)
+    # Одна заметка пишет «в Səbail», другая уточняет «в посёлке Badamdar»: это одно объявление.
+    if (not row["settlement"] and not a) or (not seg.settlement and not b):
+        return True
     if a and b:
         return len(a & b) / min(len(a), len(b)) >= 0.5
     return not a and not b and row["settlement"] == seg.settlement
@@ -618,13 +621,14 @@ def store(conn, article, note: Note, now: datetime) -> list[int]:
                     row["day"] != seg.day.isoformat())
                 _, all_matched = street_index.resolve(conn, seg.district, streets[:60])
                 conn.execute(
-                    "UPDATE outages SET streets_matched = ?, streets = ?, time_from = CASE WHEN time_from = '' THEN ? ELSE time_from END, "
+                    "UPDATE outages SET settlement = CASE WHEN settlement = '' THEN ? ELSE settlement END, "
+                    "streets_matched = ?, streets = ?, time_from = CASE WHEN time_from = '' THEN ? ELSE time_from END, "
                     "time_to = CASE WHEN time_to = '' THEN ? ELSE time_to END, houses = CASE WHEN houses = '' THEN ? ELSE houses END, "
                     "reason_az = CASE WHEN reason_az = '' THEN ? ELSE reason_az END, "
                     "reason_ru = CASE WHEN reason_ru = '' THEN ? ELSE reason_ru END, "
                     "agency = CASE WHEN agency = '' THEN ? ELSE agency END, "
                     "disputed = MAX(disputed, ?), updated_at = ? WHERE id = ?",
-                    (json.dumps(all_matched, ensure_ascii=False), json.dumps(streets[:60], ensure_ascii=False), seg.start, seg.end, seg.houses, seg.reason_az,
+                    (seg.settlement, json.dumps(all_matched, ensure_ascii=False), json.dumps(streets[:60], ensure_ascii=False), seg.start, seg.end, seg.houses, seg.reason_az,
                      seg.reason_ru, note.agency.get(service, ""), int(seg.disputed or conflict), _iso(now), oid))
             conn.execute(
                 "INSERT OR IGNORE INTO outage_sources(outage_id, article_id, url, source, lang, published_at) "

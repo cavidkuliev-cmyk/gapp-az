@@ -224,3 +224,17 @@ def test_regions_and_baku_ws_are_skipped(title, body):
 def test_emergency_kind_from_title():
     assert outages.find_kind("Zaqatalanın qazı kəsildi") == "qeza"
     assert outages.find_kind("Sabah Səbaildə su olmayacaq") == "plan"
+
+
+def test_district_only_note_merges_with_settlement_note(conn):
+    now = PUB + timedelta(hours=1)
+    _article(conn, 1, "https://report.az/energetika/q1", "Səbail rayonunda qaz olmayacaq",
+             "Sabah Bakının Səbail rayonunda qaz olmayacaq. Bu barədə Azəriqaz İB məlumat yayıb.", PUB, now)
+    _article(conn, 2, "https://apa.az/q2", "Badamdarda qaz olmayacaq",
+             "Sabah saat 10:00-dan Səbail rayonunun Badamdar qəsəbəsində qaz olmayacaq.",
+             PUB + timedelta(minutes=20), now)
+    outages.run(conn, now)
+    rows = conn.execute("SELECT * FROM outages WHERE service = 'qaz'").fetchall()
+    assert len(rows) == 1
+    assert rows[0]["settlement"] == "badamdar" and rows[0]["time_from"] == "10:00"
+    assert conn.execute("SELECT COUNT(*) FROM outage_sources").fetchone()[0] == 2
