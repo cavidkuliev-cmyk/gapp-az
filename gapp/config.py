@@ -95,6 +95,13 @@ RECAP_PER_PASS = int(os.environ.get("GAPP_RECAP_PER_PASS", "15"))
 RECAP_REFRESH_UNTIL = int(os.environ.get("GAPP_RECAP_REFRESH_UNTIL", "6"))
 # Насколько старые сюжеты дописывать.
 RECAP_BACKFILL_DAYS = int(os.environ.get("GAPP_RECAP_BACKFILL_DAYS", "30"))
+# Раздел отключений света, воды и газа (gapp/outages.py). Выключить разбор: GAPP_OUTAGES=0.
+OUTAGES_ON = os.environ.get("GAPP_OUTAGES", "1") not in ("0", "false", "no", "")
+# Улицы и дома разбирает Claude, если задан ANTHROPIC_API_KEY. Только правила: GAPP_OUTAGES_AI=0.
+OUTAGES_AI = os.environ.get("GAPP_OUTAGES_AI", "1") not in ("0", "false", "no", "")
+OUTAGES_MODEL = os.environ.get("GAPP_OUTAGES_MODEL", "claude-haiku-5-5")
+OUTAGES_AI_DAILY_LIMIT = int(os.environ.get("GAPP_OUTAGES_AI_DAILY_LIMIT", "100"))
+
 # Как часто обновлять список, минуты. Один запрос стоит 1 единицу из 10 000 в сутки.
 VIDEO_POLL_MINUTES = int(os.environ.get("GAPP_VIDEO_POLL_MINUTES", "60"))
 # В списке показываются ролики, опубликованные не раньше этого числа часов назад.
