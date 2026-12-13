@@ -27,7 +27,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import anthropic
 
-from . import config, places
+from . import config, places, streets as street_index
 from .places import fold
 from .textutil import slugify
 
@@ -534,9 +534,10 @@ def _same(row, service: str, seg: Segment) -> bool:
     return not a and not b and row["settlement"] == seg.settlement
 
 
-def _slug(conn, service: str, seg: Segment) -> str:
+def _slug(conn, service: str, seg: Segment, matched: list[dict]) -> str:
     where = seg.settlement or seg.district or "baki"
-    first = slugify(fold(seg.streets[0]), 40) if seg.streets else ""
+    known = next((m["slug"] for m in matched if m.get("slug")), "")
+    first = known[:40] if known else (slugify(fold(seg.streets[0]), 40) if seg.streets else "")
     base = "-".join(p for p in (seg.day.isoformat(), where, first) if p)
     slug, n = base, 2
     while conn.execute("SELECT 1 FROM outages WHERE service = ? AND slug = ?", (service, slug)).fetchone():
@@ -549,6 +550,7 @@ def store(conn, article, note: Note, now: datetime) -> list[int]:
     ids = []
     for service in note.services:
         for seg in note.segments:
+            seg.district, matched = street_index.resolve(conn, seg.district, seg.streets)
             candidates = conn.execute(
                 "SELECT * FROM outages WHERE service = ? AND district = ? AND day <= ? AND day_end >= ?",
                 (service, seg.district, seg.day_end.isoformat(), seg.day.isoformat())).fetchall()
@@ -556,12 +558,13 @@ def store(conn, article, note: Note, now: datetime) -> list[int]:
             if row is None:
                 cur = conn.execute(
                     "INSERT INTO outages(service, kind, day, day_end, time_from, time_to, district, settlement, streets, "
-                    "houses, reason_az, reason_ru, agency, disputed, note, slug, created_at, updated_at) "
-                    "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "streets_matched, houses, reason_az, reason_ru, agency, disputed, note, slug, created_at, updated_at) "
+                    "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (service, note.kind, seg.day.isoformat(), seg.day_end.isoformat(), seg.start, seg.end,
-                     seg.district, seg.settlement, json.dumps(seg.streets, ensure_ascii=False), seg.houses,
+                     seg.district, seg.settlement, json.dumps(seg.streets, ensure_ascii=False),
+                     json.dumps(matched, ensure_ascii=False), seg.houses,
                      seg.reason_az, seg.reason_ru, note.agency.get(service, ""), int(seg.disputed),
-                     seg.text[:EXCERPT], _slug(conn, service, seg), _iso(now), _iso(now)))
+                     seg.text[:EXCERPT], _slug(conn, service, seg, matched), _iso(now), _iso(now)))
                 oid = cur.lastrowid
             else:
                 oid = row["id"]
@@ -570,14 +573,15 @@ def store(conn, article, note: Note, now: datetime) -> list[int]:
                                          and not _street_keys([s]) <= _street_keys(old_streets)]
                 conflict = bool(seg.start and row["time_from"] and seg.start != row["time_from"]) or (
                     row["day"] != seg.day.isoformat())
+                _, all_matched = street_index.resolve(conn, seg.district, streets[:60])
                 conn.execute(
-                    "UPDATE outages SET streets = ?, time_from = CASE WHEN time_from = '' THEN ? ELSE time_from END, "
+                    "UPDATE outages SET streets_matched = ?, streets = ?, time_from = CASE WHEN time_from = '' THEN ? ELSE time_from END, "
                     "time_to = CASE WHEN time_to = '' THEN ? ELSE time_to END, houses = CASE WHEN houses = '' THEN ? ELSE houses END, "
                     "reason_az = CASE WHEN reason_az = '' THEN ? ELSE reason_az END, "
                     "reason_ru = CASE WHEN reason_ru = '' THEN ? ELSE reason_ru END, "
                     "agency = CASE WHEN agency = '' THEN ? ELSE agency END, "
                     "disputed = MAX(disputed, ?), updated_at = ? WHERE id = ?",
-                    (json.dumps(streets[:60], ensure_ascii=False), seg.start, seg.end, seg.houses, seg.reason_az,
+                    (json.dumps(all_matched, ensure_ascii=False), json.dumps(streets[:60], ensure_ascii=False), seg.start, seg.end, seg.houses, seg.reason_az,
                      seg.reason_ru, note.agency.get(service, ""), int(seg.disputed or conflict), _iso(now), oid))
             conn.execute(
                 "INSERT OR IGNORE INTO outage_sources(outage_id, article_id, url, source, lang, published_at) "
