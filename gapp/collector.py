@@ -13,7 +13,7 @@ import feedparser
 import httpx
 import yaml
 
-from . import config, db, digest, facebook, info, outages, recap, scrape, telegram, trends, videos
+from . import config, db, digest, facebook, info, outages, recap, scrape, streets, telegram, trends, videos
 from .textutil import (
     LANGS,
     canonical_url,
@@ -505,6 +505,8 @@ def collect_once(conn: sqlite3.Connection, client: httpx.Client | None = None) -
             stats.update(fill_bodies(conn, client, robots, now_utc()))
         try:
             stats.update(outages.run(conn, now_utc()))
+            if config.OUTAGES_ON:
+                stats.update(streets.background(conn, now_utc()))
         except Exception:  # сбой раздела отключений не должен мешать сбору новостей
             log.exception("разбор отключений упал")
         try:
