@@ -128,6 +128,18 @@ CREATE TABLE IF NOT EXISTS outages (     -- плановые отключени�
     UNIQUE (service, slug)
 );
 CREATE INDEX IF NOT EXISTS outages_day ON outages(day, day_end);
+CREATE TABLE IF NOT EXISTS streets (     -- улицы Баку из OpenStreetMap (gapp/streets.py)
+    id INTEGER PRIMARY KEY,
+    district TEXT NOT NULL,              -- slug района из places.yaml
+    name_az TEXT NOT NULL DEFAULT '',
+    name_ru TEXT NOT NULL DEFAULT '',
+    variants TEXT NOT NULL DEFAULT '[]', -- JSON: все написания из OSM (name, name:az, name:ru, old_name...)
+    words TEXT NOT NULL DEFAULT '',      -- значимые слова всех написаний, свёрнутые, через пробел
+    kind TEXT NOT NULL DEFAULT 'kuce',
+    osm_ids TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS streets_district ON streets(district);
 CREATE TABLE IF NOT EXISTS outage_sources (
     outage_id INTEGER NOT NULL REFERENCES outages(id) ON DELETE CASCADE,
     article_id INTEGER NOT NULL,
@@ -202,6 +214,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("stories", "recap", "TEXT NOT NULL DEFAULT ''"),
         ("stories", "recap_at", "TEXT NOT NULL DEFAULT ''"),
         ("stories", "recap_sources", "INTEGER NOT NULL DEFAULT 0"),
+        # Улицы отключения, сопоставленные со справочником streets: [{"raw", "az", "ru", "slug"} или {"raw"}].
+        ("outages", "streets_matched", "TEXT NOT NULL DEFAULT '[]'"),
     ):
         have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         if name not in have:
