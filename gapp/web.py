@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import admin, config, db, digest, info, scrape, textutil, trends, views
+from . import admin, config, db, digest, info, kesinti, scrape, textutil, trends, views
 from .textutil import slugify
 
 BAKU = timezone(timedelta(hours=4))
@@ -353,6 +353,10 @@ def story_page(request: Request, slug_id: str):
             "SELECT * FROM stories WHERE lang = ? AND rubric = ? AND id != ? AND hidden = 0 ORDER BY last_at DESC LIMIT 8",
             (item["lang"], item["rubric"], item["id"]),
         ).fetchall()
+        outage_rows = kesinti.for_articles(conn, [a["id"] for a in articles])
+        outage_links = [(f"{r['day'][8:10].lstrip('0')} {config.I18N[item['lang']]['months'][int(r['day'][5:7]) - 1]}, "
+                         f"{kesinti.T[item['lang']]['service'][r['service']]}: {kesinti.place_label(r, item['lang'])}",
+                         kesinti.outage_path(r, item["lang"])) for r in outage_rows]
     indexable = item["source_count"] >= config.INDEX_MIN_SOURCES
     # Полный текст показываем от первого источника, у которого он есть и разрешён.
     full = None
@@ -367,6 +371,7 @@ def story_page(request: Request, slug_id: str):
             full = {"row": row, "blocks": blocks, "first_image": first_image}
     return render(
         request, "story.html", item["lang"], story=item, articles=articles, related=related, full=full, og_image=item["image"] or None,
+        outage_links=outage_links, K=kesinti.T[item["lang"]],
         indexable=indexable, active_rubric=item["rubric"],
         title=f"{item['title']} | Gapp.az",
         description=meta_description(item["recap"] or item["summary"]) or item["title"],
@@ -508,6 +513,177 @@ def digest_az(request: Request):
 @app.get("/az/xulase/{day}", response_class=HTMLResponse)
 def digest_az_day(request: Request, day: str):
     return digest_page(request, "az", day)
+
+
+# --- Раздел отключений света, воды и газа (gapp/kesinti.py) ------------------------------------------
+
+def _kesinti_alt(lang_paths) -> dict:
+    return {code: lang_paths(code) for code in config.LANGS}
+
+
+def kesinti_page(request: Request, lang: str, parts: list[str]):
+    K = kesinti.T[lang]
+    now = datetime.now(timezone.utc)
+    today = kesinti.today(now)
+    base = kesinti.base(lang)
+    crumbs = [(K["section"], base)]
+    ctx = {"K": K, "kesinti": kesinti, "today": today, "sections": [], "one": None, "robots": "index, follow"}
+    with db.session() as conn:
+        views.count(conn, request, section="kesinti")
+        districts = [(slug, kesinti.district_name(slug, lang), kesinti.district_path(slug, lang))
+                     for slug in kesinti.places.districts()]
+        services = [(s, K["service"][s], kesinti.service_path(s, lang)) for s in kesinti.SERVICE_SLUGS[lang]]
+        ctx.update(districts=districts, services=services)
+
+        def day_section(day, h2, empty, link=None):
+            items = kesinti.view(conn, kesinti.for_day(conn, day), lang)
+            after = (K["see_tomorrow"], f"{base}/{K['tomorrow']}") if day == today else None
+            return {"h2": h2, "link": link, "groups": kesinti.by_district(items), "empty": empty, "n": len(items),
+                    "after": after}
+
+        tomorrow = today + timedelta(days=1)
+        rel = {K["today"]: (today, "today_word", "empty_today"), K["tomorrow"]: (tomorrow, "tomorrow_word", "empty_tomorrow")}
+        if not parts:
+            ctx["sections"] = [
+                day_section(today, f"{K['today_word']}, {kesinti.date_label(today, lang)}", K["empty_today"],
+                            f"{base}/{K['today']}"),
+                day_section(tomorrow, f"{K['tomorrow_word']}, {kesinti.date_label(tomorrow, lang)}", K["empty_tomorrow"],
+                            f"{base}/{K['tomorrow']}"),
+            ]
+            ctx.update(h1=K["section_h"], title=K["title_section"], description=K["desc_section"], canonical=base,
+                       alternates=_kesinti_alt(kesinti.base))
+            crumbs = crumbs[:1]
+        elif len(parts) == 1 and parts[0] in rel:
+            day, word_key, empty_key = rel[parts[0]]
+            label = kesinti.date_label(day, lang)
+            word = K[word_key]
+            ctx["sections"] = [day_section(day, f"{word}, {label}", K[empty_key])]
+            if parts[0] == K["today"]:
+                ctx["sections"].append(day_section(tomorrow, f"{K['tomorrow_word']}, {kesinti.date_label(tomorrow, lang)}",
+                                                   K["empty_tomorrow"], f"{base}/{K['tomorrow']}"))
+            key = "today" if parts[0] == K["today"] else "tomorrow"
+            ctx.update(h1=f"{word} ({label}): {K['section_h'][0].lower()}{K['section_h'][1:]}" if lang == "ru" else
+                       f"{word} ({label}) Bakıda işıq, su və qaz olmayacaq ünvanlar",
+                       title=K["title_day_rel"].format(word=word, word_l=word.lower(), date=label),
+                       description=K["desc_day_rel"].format(word=word, date=label),
+                       canonical=f"{base}/{parts[0]}",
+                       alternates=_kesinti_alt(lambda c: f"{kesinti.base(c)}/{kesinti.T[c][key]}"))
+            crumbs.append((word, f"{base}/{parts[0]}"))
+        elif len(parts) == 1 and DIGEST_DAY.match(parts[0]):
+            try:
+                day = datetime.strptime(parts[0], "%Y-%m-%d").date()
+            except ValueError:
+                raise HTTPException(404)
+            if abs((day - today).days) > 400:
+                raise HTTPException(404)
+            label = f"{kesinti.date_label(day, lang)} {day.year}"
+            sec = day_section(day, label, K["empty"])
+            ctx["sections"] = [sec]
+            ctx.update(h1=K["title_day"].format(date=label).replace(" | Gapp.az", ""),
+                       title=K["title_day"].format(date=label), description=K["desc_day_rel"].format(word=label, date="").rstrip(", "),
+                       canonical=kesinti.day_path(day, lang), alternates=_kesinti_alt(lambda c: kesinti.day_path(day, c)),
+                       robots="index, follow" if sec["n"] else "noindex, follow")
+            crumbs.append((label, kesinti.day_path(day, lang)))
+        elif len(parts) in (1, 2) and kesinti.service_from_slug(parts[0], lang):
+            service = kesinti.service_from_slug(parts[0], lang)
+            off = K["service_off"][service]
+            if len(parts) == 1:
+                upcoming = kesinti.view(conn, kesinti.for_range(conn, today, today + timedelta(days=60),
+                                                                " AND service = ?", (service,)), lang)
+                past = kesinti.view(conn, kesinti.for_range(conn, today - timedelta(days=kesinti.HISTORY_DAYS),
+                                                            today - timedelta(days=1), " AND service = ? AND day_end < ?",
+                                                            (service, today.isoformat())), lang)
+                ctx["sections"] = [
+                    {"h2": K["upcoming"], "list": upcoming, "empty": K["empty"], "n": len(upcoming)},
+                    {"h2": K["past"].format(days=kesinti.HISTORY_DAYS), "list": list(reversed(past)), "empty": K["empty"],
+                     "n": len(past)},
+                ]
+                ctx.update(h1=K["title_service"].format(off=off, Off=off[0].upper() + off[1:]).replace(" | Gapp.az", ""),
+                           title=K["title_service"].format(off=off, Off=off[0].upper() + off[1:]),
+                           description=K["desc_service"].format(off=off, Off=off[0].upper() + off[1:]),
+                           canonical=kesinti.service_path(service, lang),
+                           alternates=_kesinti_alt(lambda c: kesinti.service_path(service, c)))
+                crumbs.append((K["service"][service], kesinti.service_path(service, lang)))
+            else:
+                row = conn.execute("SELECT * FROM outages WHERE service = ? AND slug = ? AND hidden = 0",
+                                   (service, parts[1])).fetchone()
+                if row is None:
+                    raise HTTPException(404)
+                item = kesinti.view(conn, [row], lang)[0]
+                label = f"{item['days']} {item['day'].year}"
+                ctx["one"] = item
+                h = K["title_one"].format(date=label, place=item["place"], off=off, Off=off[0].upper() + off[1:])
+                ctx.update(h1=h.replace(" | Gapp.az", ""), title=h,
+                           description=meta_description(f"{item['place']}, {label} {item['hours']}. "
+                                                        f"{', '.join(item['streets'][:8])}"),
+                           canonical=item["path"], alternates=_kesinti_alt(lambda c: kesinti.outage_path(row, c)))
+                crumbs += [(K["service"][service], kesinti.service_path(service, lang)), (item["short_place"], item["path"])]
+        elif len(parts) in (2, 3) and parts[0] == K["city"] and parts[1] in kesinti.places.districts():
+            district = parts[1]
+            settlement = parts[2] if len(parts) == 3 else ""
+            if settlement:
+                place = kesinti.places.settlements().get(settlement)
+                if place is None or place.district != district:
+                    raise HTTPException(404)
+                name = kesinti.settlement_name(settlement, lang)
+                path = kesinti.settlement_path(district, settlement, lang)
+                where, params, col, val = " AND settlement = ?", (settlement,), "settlement", settlement
+            else:
+                name = kesinti.district_name(district, lang)
+                path = kesinti.district_path(district, lang)
+                where, params, col, val = " AND district = ?", (district,), "district", district
+            upcoming = kesinti.view(conn, kesinti.for_range(conn, today, today + timedelta(days=60), where, params), lang)
+            past = kesinti.view(conn, kesinti.for_range(conn, today - timedelta(days=kesinti.HISTORY_DAYS),
+                                                        today - timedelta(days=1), where + " AND day_end < ?",
+                                                        (*params, today.isoformat())), lang)
+            ctx["sections"] = [
+                {"h2": K["upcoming"], "list": upcoming, "empty": K["empty"], "n": len(upcoming)},
+                {"h2": K["past"].format(days=kesinti.HISTORY_DAYS), "list": list(reversed(past)), "empty": K["empty"],
+                 "n": len(past)},
+            ]
+            if not settlement:
+                ctx["settlements"] = [(p.slug, kesinti.settlement_name(p.slug, lang),
+                                       kesinti.settlement_path(district, p.slug, lang))
+                                      for p in kesinti.places.settlements().values() if p.district == district]
+            ctx.update(h1=K["title_place"].format(place=name).replace(" | Gapp.az", ""),
+                       title=K["title_place"].format(place=name),
+                       description=K["desc_place"].format(place=name, days=kesinti.HISTORY_DAYS),
+                       canonical=path,
+                       alternates=_kesinti_alt(lambda c: kesinti.settlement_path(district, settlement, c) if settlement
+                                               else kesinti.district_path(district, c)),
+                       robots="index, follow" if kesinti.has_recent(conn, col, val, now) else "noindex, follow")
+            crumbs.append((kesinti.district_name(district, lang), kesinti.district_path(district, lang)))
+            if settlement:
+                crumbs.append((name, path))
+        else:
+            raise HTTPException(404)
+    items = [i for sec in ctx["sections"] for i in (sec.get("list") or [x for g in sec.get("groups", []) for x in g[2]])]
+    ctx["osm"] = any(i["osm"] for i in items) or bool(ctx["one"] and ctx["one"]["osm"])
+    return render(request, "kesinti.html", lang, crumbs=crumbs, **ctx)
+
+
+@app.get("/az/kesinti", response_class=HTMLResponse)
+def kesinti_az_home(request: Request):
+    return kesinti_page(request, "az", [])
+
+
+@app.get("/az/kesinti/{a}", response_class=HTMLResponse)
+@app.get("/az/kesinti/{a}/{b}", response_class=HTMLResponse)
+@app.get("/az/kesinti/{a}/{b}/{c}", response_class=HTMLResponse)
+def kesinti_az(request: Request, a: str, b: str | None = None, c: str | None = None):
+    return kesinti_page(request, "az", [p for p in (a, b, c) if p])
+
+
+@app.get("/otklyucheniya", response_class=HTMLResponse)
+def kesinti_ru_home(request: Request):
+    return kesinti_page(request, "ru", [])
+
+
+@app.get("/otklyucheniya/{a}", response_class=HTMLResponse)
+@app.get("/otklyucheniya/{a}/{b}", response_class=HTMLResponse)
+@app.get("/otklyucheniya/{a}/{b}/{c}", response_class=HTMLResponse)
+def kesinti_ru(request: Request, a: str, b: str | None = None, c: str | None = None):
+    return kesinti_page(request, "ru", [p for p in (a, b, c) if p])
 
 
 VIDEO_LIMIT = 60
@@ -738,6 +914,9 @@ def sitemap():
         urls.append(f"<url><loc>{config.SITE_URL}{L['trends_path']}</loc></url>")
         urls += [f"<url><loc>{config.SITE_URL}{L['rubric']}{slug}</loc></url>" for slug, _ in L["rubrics"]]
         urls += [f"<url><loc>{config.SITE_URL}{escape(s['path'])}</loc></url>" for s in sources_by_lang[code]]
+    with db.session() as conn:
+        urls += [f"<url><loc>{config.SITE_URL}{escape(path)}</loc>" + (f"<lastmod>{mod}</lastmod>" if mod else "") + "</url>"
+                 for path, mod in kesinti.sitemap_paths(conn)]
     urls.append(f"<url><loc>{config.SITE_URL}/video</loc></url>")
     urls.append(f"<url><loc>{config.SITE_URL}/video/channels</loc></url>")
     urls += [

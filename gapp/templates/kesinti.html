@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% macro outage(i, show_place=True) %}
+<div class="out">
+<a class="t" href="{{ i.path }}"><b>{{ i.service_name }}</b>{% if i.hours %} · {{ i.hours }}{% endif %} · {{ i.days }}{% if show_place %} · {{ i.place }}{% endif %}</a>
+{% if i.qeza %} <span class="hot">{{ K.qeza }}</span>{% endif %}{% if i.disputed %} <span class="warn">{{ K.disputed }}</span>{% endif %}
+{% if i.streets %}<p><span class="muted">{{ K.streets }}:</span> {{ i.streets | join(", ") }}</p>{% endif %}
+{% if i.houses %}<p><span class="muted">{{ K.houses }}:</span> {{ i.houses }}</p>{% endif %}
+{% if i.reason %}<p><span class="muted">{{ K.reason }}:</span> {{ i.reason }}</p>{% endif %}
+<p class="muted">{{ K.announced }}{% if i.agency %}: {{ i.agency }}{% endif %} · {{ K.sources }}:
+{% for s in i.sources %}<a href="{{ s.url }}" rel="noopener">{{ s.source }}</a> {{ s.published_at | short_time }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+</div>
+{% endmacro %}
+{% block content %}
+<main class="cols">
+<section class="story kes">
+<nav class="muted" aria-label="{{ L.crumbs }}"><a href="{{ L.home }}">{{ L.main }}</a>{% for name, path in crumbs[:-1] %} / <a href="{{ path }}">{{ name }}</a>{% endfor %}</nav>
+<h1>{{ h1 }}</h1>
+{% if one %}
+{{ outage(one) }}
+{% if one.row.note and not one.streets %}<p class="muted">{{ one.row.note[:300] }}</p>{% endif %}
+<p><a class="more" href="{{ kesinti.day_path(one.day, lang) }}">{{ one.days }}: {{ K.all | lower }}</a>{% if one.district %} · <a class="more" href="{{ kesinti.district_path(one.district, lang) }}">{{ kesinti.district_name(one.district, lang) }}</a>{% endif %}</p>
+{% endif %}
+{% for sec in sections %}
+<h2>{% if sec.link %}<a href="{{ sec.link }}">{{ sec.h2 }}</a>{% else %}{{ sec.h2 }}{% endif %}</h2>
+{% if sec.n %}
+{% if sec.groups %}{% for slug, name, items in sec.groups %}
+<h3>{% if slug %}<a href="{{ kesinti.district_path(slug, lang) }}">{{ name }}</a>{% else %}{{ name }}{% endif %}</h3>
+{% for i in items %}{{ outage(i) }}{% endfor %}
+{% endfor %}{% else %}{% for i in sec.list %}{{ outage(i) }}{% endfor %}{% endif %}
+{% else %}
+<p>{{ sec.empty }}{% if sec.after %} <a class="more" href="{{ sec.after[1] }}">{{ sec.after[0] }}</a>{% endif %}</p>
+{% endif %}
+{% endfor %}
+<p class="muted note">{{ K.note }}</p>
+{% if osm %}<p class="muted"><a href="https://www.openstreetmap.org/copyright" rel="noopener">{{ K.osm }}</a></p>{% endif %}
+</section>
+<aside class="side">
+<h2 class="tag gray">{{ K.section }}</h2>
+<ul>
+<li><a href="{{ kesinti.base(lang) }}/{{ K.today }}">{{ K.today_word }}, {{ kesinti.date_label(today, lang) }}</a></li>
+<li><a href="{{ kesinti.base(lang) }}/{{ K.tomorrow }}">{{ K.tomorrow_word }}</a></li>
+{% for s, name, path in services %}<li><a href="{{ path }}">{{ name }}</a></li>
+{% endfor %}</ul>
+<h2 class="tag gray" style="margin-top:14px">{{ K.districts }}</h2>
+<ul>
+{% for slug, name, path in districts %}<li><a href="{{ path }}">{{ name }}</a></li>
+{% endfor %}</ul>
+{% if settlements %}<h2 class="tag gray" style="margin-top:14px">{{ K.settlements }}</h2>
+<ul>
+{% for slug, name, path in settlements %}<li><a href="{{ path }}">{{ name }}</a></li>
+{% endfor %}</ul>{% endif %}
+</aside>
+</main>
+{% endblock %}
