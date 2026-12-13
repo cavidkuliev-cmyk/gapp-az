@@ -56,6 +56,11 @@ sources:
   - name: Baku.ws
     site: https://baku.ws/ru
     feeds: [https://baku.ws/ru/rss]
+  - name: Operativmm.az
+    site: https://operativmm.az/ru
+    # Добавлен 13.12.2026 ради объявлений об отключениях; адрес ленты по образцу /en/rss.xml,
+    # проверить на сервере: python -m gapp.check_feeds
+    feeds: [https://operativmm.az/ru/rss.xml]
   - name: Интерфакс-Азербайджан
     enabled: false  # сайт не отвечает, проверено 23.11.2026
     site: https://interfax.az
@@ -156,5 +161,10 @@ sources:
     feeds:
       - url: https://sonxeber.az/sitemap.xml
         type: sitemap
+  - name: Operativmm.az (az)
+    title: Operativmm.az
+    lang: az
+    site: https://operativmm.az/az
+    feeds: [https://operativmm.az/az/rss.xml]  # добавлен 13.12.2026, проверить check_feeds
   # Не подключены: Musavat, Metbuat.az, Unikal.az (robots.txt запрещает бота); Caliber.az/az (403);
   # Yeni Sabah, Teleqraf (способ не найден); 1news.az/az (общая карта с русской версией);

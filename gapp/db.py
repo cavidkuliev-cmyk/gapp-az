@@ -104,6 +104,45 @@ CREATE TABLE IF NOT EXISTS articles (
 CREATE UNIQUE INDEX IF NOT EXISTS articles_source_title ON articles(source_id, title_hash);
 CREATE INDEX IF NOT EXISTS articles_story ON articles(story_id);
 CREATE INDEX IF NOT EXISTS articles_published ON articles(published_at DESC);
+CREATE TABLE IF NOT EXISTS outages (     -- плановые отключения света, воды и газа в Баку (gapp/outages.py)
+    id INTEGER PRIMARY KEY,
+    service TEXT NOT NULL,               -- isiq, su, qaz
+    kind TEXT NOT NULL DEFAULT 'plan',   -- plan или qeza (авария)
+    day TEXT NOT NULL,                   -- ГГГГ-ММ-ДД по Баку
+    day_end TEXT NOT NULL,               -- последний день, если работы на несколько дней
+    time_from TEXT NOT NULL DEFAULT '',  -- ЧЧ:ММ, пусто если не указано
+    time_to TEXT NOT NULL DEFAULT '',
+    district TEXT NOT NULL DEFAULT '',   -- slug района из places.yaml, пусто если не назван
+    settlement TEXT NOT NULL DEFAULT '', -- slug посёлка
+    streets TEXT NOT NULL DEFAULT '[]',  -- JSON: улицы как в объявлении
+    houses TEXT NOT NULL DEFAULT '',
+    reason_az TEXT NOT NULL DEFAULT '',
+    reason_ru TEXT NOT NULL DEFAULT '',
+    agency TEXT NOT NULL DEFAULT '',
+    disputed INTEGER NOT NULL DEFAULT 0, -- даты или часы в источниках расходятся
+    note TEXT NOT NULL DEFAULT '',       -- кусок текста объявления об этом участке
+    slug TEXT NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (service, slug)
+);
+CREATE INDEX IF NOT EXISTS outages_day ON outages(day, day_end);
+CREATE TABLE IF NOT EXISTS outage_sources (
+    outage_id INTEGER NOT NULL REFERENCES outages(id) ON DELETE CASCADE,
+    article_id INTEGER NOT NULL,
+    url TEXT NOT NULL,
+    source TEXT NOT NULL,
+    lang TEXT NOT NULL,
+    published_at TEXT NOT NULL,
+    PRIMARY KEY (outage_id, article_id)
+);
+CREATE TABLE IF NOT EXISTS outage_checked (  -- заметки, уже разобранные на отключения
+    article_id INTEGER PRIMARY KEY,
+    result TEXT NOT NULL,
+    checked_at TEXT NOT NULL,
+    ai INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS seen_urls (
     url TEXT PRIMARY KEY,
     seen_at TEXT NOT NULL

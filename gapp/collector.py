@@ -13,7 +13,7 @@ import feedparser
 import httpx
 import yaml
 
-from . import config, db, digest, facebook, info, recap, scrape, telegram, trends, videos
+from . import config, db, digest, facebook, info, outages, recap, scrape, telegram, trends, videos
 from .textutil import (
     LANGS,
     canonical_url,
@@ -503,6 +503,10 @@ def collect_once(conn: sqlite3.Connection, client: httpx.Client | None = None) -
             time.sleep(1)  # вежливая пауза между запросами
         if config.FETCH_BODIES:
             stats.update(fill_bodies(conn, client, robots, now_utc()))
+        try:
+            stats.update(outages.run(conn, now_utc()))
+        except Exception:  # сбой раздела отключений не должен мешать сбору новостей
+            log.exception("разбор отключений упал")
         try:
             stats.update(videos.collect_videos(conn, client, now_utc()))
         except Exception:  # сбой раздела «Видео» не должен мешать сбору новостей

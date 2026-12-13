@@ -33,6 +33,9 @@ services:
       # Свои пересказы сюжетов: работают, только если задан ANTHROPIC_API_KEY. Выключить: GAPP_RECAP=0.
       GAPP_RECAP: ${GAPP_RECAP:-1}
       GAPP_RECAP_DAILY_LIMIT: ${GAPP_RECAP_DAILY_LIMIT:-300}
+      # Разбор объявлений об отключениях света, воды и газа. Выключить: GAPP_OUTAGES=0.
+      GAPP_OUTAGES: ${GAPP_OUTAGES:-1}
+      GAPP_OUTAGES_AI: ${GAPP_OUTAGES_AI:-1}
     volumes:
       - data:/data
   caddy:
