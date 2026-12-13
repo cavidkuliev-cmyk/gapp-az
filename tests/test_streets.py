@@ -98,3 +98,33 @@ def test_outage_gets_matched_streets(conn):
     row = conn.execute("SELECT * FROM outages").fetchone()
     assert row["slug"] == "2026-12-14-yasamal-samsi-mehdiyev-kucesi"
     assert [m.get("az") for m in json.loads(row["streets_matched"])] == ["Şamsi Mehdiyev küçəsi", "Landau küçəsi"]
+
+
+def test_fetch_retries_and_resumes(conn, monkeypatch):
+    calls = {"n": 0}
+
+    def flaky(request):
+        query = parse_qs(request.content.decode())["data"][0]
+        if "area(id:3600000102)" in query:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return httpx.Response(200, text="<html>rate limited</html>")     # не JSON
+        return handler(request)
+
+    conn.execute("DELETE FROM streets WHERE district = 'sabail'")
+    stats = streets.fetch(conn, httpx.Client(transport=httpx.MockTransport(flaky)))
+    assert stats == {"sabail": 2}                       # Yasamal уже был загружен и пропущен
+    assert calls["n"] == 2
+
+
+def test_fetch_district_failure_does_not_stop_others(conn, monkeypatch):
+    monkeypatch.setattr(streets, "PAUSES", ())
+
+    def broken(request):
+        query = parse_qs(request.content.decode())["data"][0]
+        if "area(id:3600000101)" in query:
+            return httpx.Response(504)
+        return handler(request)
+
+    stats = streets.fetch(conn, httpx.Client(transport=httpx.MockTransport(broken)), refresh=True)
+    assert stats == {"_failed": 1, "sabail": 2}

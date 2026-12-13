@@ -184,3 +184,43 @@ def test_ai_streets_are_checked_against_text():
     call = client.messages.calls[0]
     assert call["model"] == config.OUTAGES_MODEL
     assert call["output_config"]["format"]["type"] == "json_schema"
+
+
+# --- Случаи из проверки на сервере 13.12.2026 (--scan 7) ---
+
+def test_district_and_settlement_are_one_segment():
+    note = outages.parse_note(
+        "Badamdar qəsəbəsində qaz olmayacaq",
+        "Bu gün Səbail rayonunun bəzi ərazilərində qaz verilməyəcək.\n"
+        "Azəriqaz İB-dən bildirilib ki, təmir işləri ilə əlaqədar saat 10:00-dan Badamdar qəsəbəsində "
+        "qazın verilişi dayandırılacaq.", PUB)
+    assert [(s.district, s.settlement, s.start) for s in note.segments] == [("sabail", "badamdar", "10:00")]
+    assert note.kind == "plan"
+
+
+def test_two_day_water_works_are_a_range_not_disputed():
+    note = outages.parse_note(
+        "Sabah Bakının iki qəsəbəsində su olmayacaq",
+        "Səbail rayonunun Şıxov və Bibiheybət qəsəbələrində dekabrın 9-u saat 10:00-dan dekabrın 10-u saat "
+        "18:00-dək içməli suyun verilməsində fasilə olacaq. Bu barədə Su Ehtiyatları Agentliyindən bildirilib.",
+        datetime(2026, 12, 8, 14, 48, tzinfo=timezone.utc))
+    assert (note.day, note.day_end, note.disputed, note.kind) == (date(2026, 12, 9), date(2026, 12, 10), False, "plan")
+    assert {s.settlement for s in note.segments} == {"sixov", "bibiheybat"}
+    assert (note.segments[0].start, note.segments[0].end) == ("10:00", "18:00")
+    assert note.agency["su"] == "Su Təchizatı Xidməti (ADSEA)"
+
+
+@pytest.mark.parametrize("title, body", [
+    ("Cəlilabadın bəzi ərazilərində qaz olmayacaq – Saat açıqlandı",
+     "Baku.ws xəbər verir ki, sabah saat 14:00-dan qaz verilməyəcək."),
+    ("Atyalı və Nübar qəsəbələrində işıq problemi", "Baku.ws xəbər verir ki, sakinlər evlərini isidə bilmir."),
+    ("В Агсу грузовик повалил электростолб, сёла остались без света", "Сураханский сельчанин рассказал..."),
+    ("Пожар на ГЭС оставил часть Еревана без света", "В Баку об этом сообщили..."),
+])
+def test_regions_and_baku_ws_are_skipped(title, body):
+    assert outages.parse_note(title, body, PUB) is None
+
+
+def test_emergency_kind_from_title():
+    assert outages.find_kind("Zaqatalanın qazı kəsildi") == "qeza"
+    assert outages.find_kind("Sabah Səbaildə su olmayacaq") == "plan"

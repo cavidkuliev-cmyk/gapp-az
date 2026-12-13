@@ -1,7 +1,9 @@
 """Справочник улиц Баку из OpenStreetMap и сопоставление улиц из объявлений об отключениях.
 
 Загрузка (один раз, потом по желанию раз в несколько месяцев), на сервере:
-  python -m gapp.streets --fetch     скачать улицы 12 районов через Overpass API (несколько минут)
+  python -m gapp.streets --fetch     скачать улицы районов через Overpass API (несколько минут); уже загруженные
+                                     районы пропускаются, поэтому после сбоя команду можно просто повторить
+  python -m gapp.streets --fetch --all   скачать заново все районы
   python -m gapp.streets             сколько улиц в справочнике и сколько улиц из объявлений узнано
   python -m gapp.streets --rematch   заново сопоставить улицы всех записей outages
 
@@ -68,21 +70,29 @@ def _same_word(a: str, b: str) -> bool:
 
 # --- Загрузка из OpenStreetMap -----------------------------------------------------------------------
 
+PAUSES = (20, 60, 120)                       # секунды между повторами, если Overpass занят
+
+
 def _overpass(client: httpx.Client, query: str) -> dict:
+    """Ответ Overpass. Занятый сервер отвечает 429/504 или страницей с ошибкой вместо JSON: ждём и повторяем,
+    чередуя два сервера."""
     last = None
-    for url in OVERPASS:
-        for attempt in range(2):
-            try:
-                resp = client.post(url, data={"data": query})
-                if resp.status_code == 200:
-                    return resp.json()
+    for attempt in range(len(PAUSES) + 1):
+        url = OVERPASS[attempt % len(OVERPASS)]
+        try:
+            resp = client.post(url, data={"data": query})
+            if resp.status_code == 200:
+                data = resp.json()
+                if "elements" in data and not data.get("remark", "").lower().startswith(("runtime error", "error")):
+                    return data
+                last = "ошибка в ответе: " + data.get("remark", "")[:120]
+            else:
                 last = f"HTTP {resp.status_code}"
-                if resp.status_code in (429, 504):
-                    time.sleep(30)
-                    continue
-            except (httpx.HTTPError, ValueError) as exc:
-                last = type(exc).__name__
-            break
+        except (httpx.HTTPError, ValueError) as exc:
+            last = type(exc).__name__
+        if attempt < len(PAUSES):
+            log.warning("Overpass: %s, повтор через %s с", last, PAUSES[attempt])
+            time.sleep(PAUSES[attempt])
     raise RuntimeError(f"Overpass не ответил: {last}")
 
 
@@ -103,7 +113,9 @@ def find_district_relations(client) -> tuple[dict[str, int], list[str]]:
     return found, seen
 
 
-def fetch(conn, client=None) -> dict:
+def fetch(conn, client=None, refresh: bool = False) -> dict:
+    """Загружает улицы районов. Уже загруженные районы пропускаются (если refresh=False),
+    поэтому прерванную загрузку можно просто запустить ещё раз. Сбой одного района не останавливает остальные."""
     own = client is None
     client = client or httpx.Client(headers={"User-Agent": config.USER_AGENT}, timeout=240)
     stats = {}
@@ -113,10 +125,20 @@ def fetch(conn, client=None) -> dict:
         if missing:
             print("Не нашлись границы районов:", ", ".join(missing))
             print("Границы в OSM в этом прямоугольнике:\n  " + "\n  ".join(seen[:80]))
+        done = {r[0] for r in conn.execute("SELECT DISTINCT district FROM streets")}
         for slug, rel_id in rels.items():
+            if slug in done and not refresh:
+                print(f"{places.districts()[slug].az}: уже загружен, пропускаю")
+                continue
             query = (f"[out:json][timeout:180];area(id:{3600000000 + rel_id})->.a;"
                      f'way(area.a)["highway"]["name"];out tags;')
-            data = _overpass(client, query)
+            try:
+                data = _overpass(client, query)
+            except RuntimeError as exc:
+                print(f"{places.districts()[slug].az}: не загружен ({exc}). Запустите команду ещё раз позже.")
+                stats.setdefault("_failed", 0)
+                stats["_failed"] += 1
+                continue
             rows: dict[str, dict] = {}
             for el in data.get("elements", []):
                 tags = el.get("tags", {})
@@ -142,7 +164,7 @@ def fetch(conn, client=None) -> dict:
             conn.commit()
             stats[slug] = len(rows)
             print(f"{places.districts()[slug].az}: {len(rows)} улиц")
-            time.sleep(5)                   # Overpass просит не частить
+            time.sleep(10)                  # Overpass просит не частить
     finally:
         if own:
             client.close()
@@ -209,8 +231,10 @@ def main() -> None:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     conn = db.connect()
     if "--fetch" in sys.argv[1:]:
-        stats = fetch(conn)
-        print(f"Готово: {sum(stats.values())} улиц в {len(stats)} районах.")
+        stats = fetch(conn, refresh="--all" in sys.argv[1:])
+        failed = stats.pop("_failed", 0)
+        print(f"Загружено сейчас: {sum(stats.values())} улиц в {len(stats)} районах."
+              + (f" Не загрузились районы: {failed}, запустите команду ещё раз." if failed else ""))
         print(f"Сопоставлено записей: {rematch(conn)}")
         return
     if "--rematch" in sys.argv[1:]:
