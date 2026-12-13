@@ -71,6 +71,7 @@ settlements:
   # Səbail
   - {slug: badamdar, district: sabail, az: Badamdar, ru: Бадамдар, names: [Badamdar, Бадамдар]}
   - {slug: bayil, district: sabail, az: Bayıl, ru: Баилов, names: [Bayıl, Баилов]}
+  - {slug: sixov, district: sabail, az: Şıxov, ru: Шихово, names: [Şıxov, Шихов, Шыхов]}
   - {slug: bibiheybat, district: sabail, az: Bibiheybət, ru: Биби-Эйбат, names: [Bibiheybət, Bibi-Heybət, Биби-Эйбат, Бибиэйбат]}
   # Suraxanı
   - {slug: hovsan, district: suraxani, az: Hövsan, ru: Говсан, names: [Hövsan, Говсан]}

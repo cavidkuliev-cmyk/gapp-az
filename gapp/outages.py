@@ -167,6 +167,9 @@ _HOURS_ONLY = re.compile(
     r"|(?<!\w)с\s*(\d{1,2})\s*до\s*(\d{1,2})\s*час")
 
 
+_EDGE = re.compile(r"(?:saat\s*)?(?<![\d.:])(\d{1,2})(?:[:.](\d{2}))?\s*-?\s*(dan|den|tan|ten|dek|dak|a qeder|e qeder|ye qeder|ya qeder)\b")
+
+
 def find_times(text: str) -> list[tuple[str, str]]:
     """Промежутки времени в тексте: [(начало, конец)], конец может быть пустым."""
     t = _DATE_NUM.sub(lambda m: " " * len(m.group(0)), fold(text))
@@ -184,7 +187,19 @@ def find_times(text: str) -> list[tuple[str, str]]:
             pairs.append((f"{int(h1):02d}:00", f"{int(h2):02d}:00"))
     if pairs:
         return pairs
-    return [(tok[2], "") for i, tok in enumerate(tokens)][:1]
+    # «saat 10:00-dan ... dekabrın 10-u saat 18:00-dək», «saat 10-dan»: начало и конец по окончаниям.
+    start = end = ""
+    for m in _EDGE.finditer(t):
+        hour = f"{int(m.group(1)):02d}:{m.group(2) or '00'}"
+        if int(m.group(1)) > 24:
+            continue
+        if re.match(r"(dan|den|tan|ten)", m.group(3)) and not start:
+            start = hour
+        elif not re.match(r"(dan|den|tan|ten)", m.group(3)) and start and not end:
+            end = hour
+    if start:
+        return [(start, end)]
+    return [(tok[2], "") for tok in tokens][:1]
 
 
 # --- Ведомство, вид, причина, улицы без модели --------------------------------------------------------
@@ -198,13 +213,18 @@ def find_agency(text: str, service: str) -> str:
     if service == "su":
         if re.search(r"azersu|азерсу", t):
             return "Azərsu"
-        if re.search(r"su techizati xidmet|adsea|служб\w* водоснабж|агентств\w* водных ресурс", t):
+        if re.search(r"su techizati xidmet|su ehtiyatlari|adsea|служб\w* водоснабж|агентств\w* водных ресурс", t):
             return "Su Təchizatı Xidməti (ADSEA)"
     return ""
 
 
-def find_kind(text: str) -> str:
-    return "qeza" if re.search(r"qeza|авари", fold(text)) else "plan"
+_EMERGENCY = re.compile(
+    r"qeza|авари|kesildi|kesilib|qalib|qaldi|yaranib|осталс|остались|отключили|прорыв|sizma|утечк")
+
+
+def find_kind(title: str) -> str:
+    """Авария, если о ней говорит заголовок (или он в прошедшем времени: «qaz kəsildi», «осталась без газа»)."""
+    return "qeza" if _EMERGENCY.search(fold(title)) else "plan"
 
 
 _REASONS = [
@@ -322,8 +342,12 @@ def parse_note(title: str, text: str, published: datetime) -> Note | None:
     paragraphs = [p.strip() for p in (text or "").split("\n") if p.strip()]
     full = "\n".join([title] + paragraphs)
     head = "\n".join([title] + paragraphs[:2])
-    if not places.find(full) and not places.mentions_baku(head):
-        return None                       # ни места в Баку, ни слова «Bakı» в начале: заметка о регионах
+    title_places = places.find(title)
+    if places.mentions_region(title) and not title_places and not places.mentions_baku(title):
+        return None                       # в заголовке другой район или страна: «Cəlilabadda qaz olmayacaq»
+    if not places.find(full):
+        if not places.mentions_baku(head) or places.mentions_region(head):
+            return None                   # ни места в Баку, ни слова «Bakı» в начале: заметка о регионах
 
     rel = relative_day(title, pub) or relative_day(" ".join(paragraphs[:1]), pub)
     title_dates = find_dates(title, pub)
@@ -344,6 +368,9 @@ def parse_note(title: str, text: str, published: datetime) -> Note | None:
     if main is None:
         main = (rel, rel) if rel else (pub, pub)
     else:
+        lo, hi = min(d[0] for d in note_dates), max(d[1] for d in note_dates)
+        if not title_dates and (hi - lo).days <= 3:
+            main = (lo, hi)               # «dekabrın 9-u saat 10:00-dan 10-u saat 18:00-dək»: работы на два дня
         ranges = {d for d in note_dates if not (main[0] <= d[0] and d[1] <= main[1])}
         disputed = bool(ranges) or bool(rel and not (main[0] <= rel <= main[1]))
 
@@ -389,7 +416,23 @@ def parse_note(title: str, text: str, published: datetime) -> Note | None:
         seg.reason_az, seg.reason_ru = find_reason(seg.text)
         if not seg.reason_az and len(segments) == 1:
             seg.reason_az, seg.reason_ru = find_reason(full)
-    return Note(services, find_kind(title + " " + full[:800]), agency, main[0], main[1], disputed, segments)
+    return Note(services, find_kind(title), agency, main[0], main[1], disputed, _merge_district_only(segments))
+
+
+def _merge_district_only(segments: list[Segment]) -> list[Segment]:
+    """«Səbail rayonunun Badamdar qəsəbəsində ...»: участок «весь Səbail» без своих улиц сливается с посёлком."""
+    out = []
+    for seg in segments:
+        if not seg.settlement and not seg.streets and any(
+                o.district == seg.district and o.settlement and o.day == seg.day for o in segments):
+            target = next(o for o in segments if o.district == seg.district and o.settlement and o.day == seg.day)
+            if not target.start and seg.start:
+                target.start, target.end = seg.start, seg.end
+            if not target.reason_az and seg.reason_az:
+                target.reason_az, target.reason_ru = seg.reason_az, seg.reason_ru
+            continue
+        out.append(seg)
+    return out
 
 
 def _place_pairs(found: list[tuple[int, places.Place]]) -> list[tuple[str, str]]:

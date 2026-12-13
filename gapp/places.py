@@ -97,8 +97,34 @@ def find(text: str) -> list[tuple[int, Place]]:
     return found
 
 
-_BAKU = re.compile(r"(?<!\w)(baki|baku|бакинск|баку)")
+_BAKU = re.compile(r"(?<!\w)(baki|baku|бакинск|баку)(?!\.ws|\w*\.ws)")      # Baku.ws — имя издания, не город
+
+# Районы и города Азербайджана вне Баку и соседние страны: заметка о них не про бакинские отключения.
+_REGIONS = re.compile(r"(?<!\w)(" + "|".join((
+    "agcabedi", "agdam", "agdas", "agstafa", "agsu", "astara", "babek", "balaken", "berde", "beyleqan",
+    "bilesuvar", "cebrayil", "celilabad", "culfa", "dasken", "fuzuli", "gedebey", "gence", "goranboy",
+    "goycay", "goygol", "haciqabul", "imisli", "ismayilli", "kelbecer", "kengerli", "kurdemir", "lacin",
+    "lenkeran", "lerik", "masalli", "mingecevir", "naftalan", "naxcivan", "neftcala", "oguz", "ordubad",
+    "qax", "qazax", "qebele", "quba", "qusar", "saatli", "sabirabad", "sederek", "salyan", "samux",
+    "serur", "siyezen", "sumqayit", "seki", "samaxi", "samkir", "sahbuz", "susa", "sirvan", "tovuz",
+    "terter", "ucar", "xacmaz", "xankendi", "xizi", "xocali", "xocavend", "xirdalan", "yardimli", "yevlax",
+    "zaqatala", "zengilan", "zerdab", "ermenistan", "irevan", "ukrayna", "gurcustan", "almaniya", "rusiya",
+    "агджабеди", "агдам", "агдаш", "агстаф", "агсу", "астар", "бабек", "балакен", "барда", "бейлаган",
+    "билясувар", "джебраил", "джалилабад", "джульф", "дашкесан", "физули", "гедабек", "гяндж", "горанбой",
+    "гейчай", "гейгел", "гаджигабул", "имишли", "исмаиллы", "кельбаджар", "кюрдамир", "лачин", "ленкоран",
+    "лянкяран", "лерик", "масаллы", "мингечевир", "нафталан", "нахчыван", "нефтчал", "огуз", "ордубад",
+    "гах", "газах", "габал", "губ[аеыу]", "губадлы", "гусар", "саатл", "сабирабад", "садарак", "сальян",
+    "самух", "шарур", "сиязан", "сумгайыт", "шеки", "шамах", "шамкир", "шахбуз", "шуш[аеиу]", "ширван",
+    "товуз", "тертер", "уджар", "хачмаз", "ханкенди", "хызы", "ходжал", "ходжавенд", "хырдалан", "ярдымл",
+    "евлах", "загатал", "зангилан", "зардаб", "ереван", "армени", "украин", "грузи", "герман", "фрг",
+    "росси", "тернопол", "газ[аеуы]\\s+(?:за|несмотря)",
+)) + ")")
 
 
 def mentions_baku(text: str) -> bool:
     return bool(_BAKU.search(fold(text)))
+
+
+def mentions_region(text: str) -> bool:
+    """В тексте назван район или город Азербайджана вне Баку либо другая страна."""
+    return bool(_REGIONS.search(fold(text)))
