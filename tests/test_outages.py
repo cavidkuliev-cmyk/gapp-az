@@ -238,3 +238,10 @@ def test_district_only_note_merges_with_settlement_note(conn):
     assert len(rows) == 1
     assert rows[0]["settlement"] == "badamdar" and rows[0]["time_from"] == "10:00"
     assert conn.execute("SELECT COUNT(*) FROM outage_sources").fetchone()[0] == 2
+
+
+def test_own_settlement_is_not_a_street():
+    assert outages._only_place("Badamdar qəsəbəsi", "sabail", "badamdar")
+    assert outages._only_place("Maştağa qəsəbələrinin bəzi ərazilərində", "sabuncu", "mastaga")
+    assert not outages._only_place("Səngəçal", "qaradag", None)          # другой посёлок оставляем
+    assert not outages._only_place("Bakıxanov küçəsi", "sabuncu", "bakixanov")

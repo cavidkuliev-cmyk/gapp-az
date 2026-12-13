@@ -591,11 +591,23 @@ def _slug(conn, service: str, seg: Segment, matched: list[dict]) -> str:
     return slug
 
 
+_GENERIC = re.compile(r"^(qesebe\w*|erazi\w*|bezi|rayon\w*|retsi\w*|посел\w*|пос|территор\w*|район\w*|некотор\w*|в|на)$")
+
+
+def _only_place(street: str, district: str | None, settlement: str | None) -> bool:
+    """«Badamdar qəsəbəsi» в записи о самом Badamdar: это посёлок участка, а не улица."""
+    own = [p for p in (places.settlements().get(settlement or ""), places.districts().get(district or "")) if p]
+    known = {w for p in own for n in (p.az, p.ru) for w in re.findall(r"\w+", fold(n)) if len(w) >= 3}
+    words = [w for w in re.findall(r"\w+", fold(street)) if not _GENERIC.match(w)]
+    return bool(known) and all(any(w.startswith(k) for k in known) for w in words)
+
+
 def store(conn, article, note: Note, now: datetime) -> list[int]:
     """Записывает участки заметки в outages, склеивая с уже известными. Возвращает id записей."""
     ids = []
     for service in note.services:
         for seg in note.segments:
+            seg.streets = [st for st in seg.streets if not _only_place(st, seg.district, seg.settlement)]
             seg.district, matched = street_index.resolve(conn, seg.district, seg.streets)
             candidates = conn.execute(
                 "SELECT * FROM outages WHERE service = ? AND district = ? AND day <= ? AND day_end >= ?",
