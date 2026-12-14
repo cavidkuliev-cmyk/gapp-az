@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<main class="cols">
+<section class="story digest">
+<h1>{{ L.h1 }}</h1>
+{% if page == 1 %}<p class="muted" style="font-size:15px">{{ L.lead }}</p>{% endif %}
+{% if items %}
+<ol style="list-style:none;padding:0">
+{% for item in items %}
+<li><a href="{{ en_path(item) }}">{{ item.title }}</a>
+<p>{{ item.text }}</p>
+<span class="muted"><time datetime="{{ item.created_at | baku_iso }}">{{ item.created_at | en_date }}</time> · {{ L.rubric_names.get(item.rubric, "") }} · {{ L.outlets.format(n=item.source_count) }}</span></li>
+{% endfor %}
+</ol>
+<p class="muted srcbox">{{ L.note }}</p>
+{% else %}
+<p class="muted">{{ L.empty }}</p>
+{% endif %}
+{% if page > 1 or has_next %}<nav class="pager" aria-label="{{ L.pages }}">
+{% if page > 1 %}<a class="btn" href="{{ L.home }}{% if page > 2 %}?page={{ page - 1 }}{% endif %}">{{ L.newer }}</a>{% endif %}
+{% if has_next %}<a class="btn" href="{{ L.home }}?page={{ page + 1 }}">{{ L.more }}</a>{% endif %}
+</nav>{% endif %}
+</section>
+</main>
+{% endblock %}

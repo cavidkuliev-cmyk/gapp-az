@@ -353,6 +353,8 @@ def story_page(request: Request, slug_id: str):
             "SELECT * FROM stories WHERE lang = ? AND rubric = ? AND id != ? AND hidden = 0 ORDER BY last_at DESC LIMIT 8",
             (item["lang"], item["rubric"], item["id"]),
         ).fetchall()
+        en_row = conn.execute("SELECT id, slug, title FROM en_news WHERE story_id = ? AND status = 'ok' AND hidden = 0",
+                              (item["id"],)).fetchone()
         outage_rows = kesinti.for_articles(conn, [a["id"] for a in articles])
         outage_links = [(f"{r['day'][8:10].lstrip('0')} {config.I18N[item['lang']]['months'][int(r['day'][5:7]) - 1]}, "
                          f"{kesinti.T[item['lang']]['service'][r['service']]}: {kesinti.place_label(r, item['lang'])}",
@@ -371,7 +373,7 @@ def story_page(request: Request, slug_id: str):
             full = {"row": row, "blocks": blocks, "first_image": first_image}
     return render(
         request, "story.html", item["lang"], story=item, articles=articles, related=related, full=full, og_image=item["image"] or None,
-        outage_links=outage_links, K=kesinti.T[item["lang"]],
+        outage_links=outage_links, K=kesinti.T[item["lang"]], en_row=en_row,
         indexable=indexable, active_rubric=item["rubric"],
         title=f"{item['title']} | Gapp.az",
         description=meta_description(item["recap"] or item["summary"]) or item["title"],
@@ -849,6 +851,88 @@ def info_page(request: Request, lang: str):
     )
 
 
+# --- Короткие новости на английском (/en), пишет gapp/english.py ---
+EN_PAGE_SIZE = 30
+EN_SELECT = ("SELECT e.*, s.lang AS story_lang, s.slug AS story_slug, s.source_count, s.rubric, s.first_at, "
+             "s.image FROM en_news e JOIN stories s ON s.id = e.story_id "
+             "WHERE e.status = 'ok' AND e.hidden = 0 AND s.hidden = 0")
+
+
+def en_path(item) -> str:
+    return f"{config.I18N['en']['story']}{item['slug']}-{item['id']}"
+
+
+def en_date(value: str) -> str:
+    dt = parse_iso(value).astimezone(BAKU)
+    return f"{dt.day} {config.I18N['en']['months'][dt.month - 1]} {dt.year}, {dt:%H:%M}"
+
+
+templates.env.filters["en_date"] = en_date
+templates.env.globals["en_path"] = en_path
+
+
+@app.get("/en", response_class=HTMLResponse)
+def en_home(request: Request, page: int = PAGE):
+    L = config.I18N["en"]
+    with db.session() as conn:
+        rows = conn.execute(f"{EN_SELECT} ORDER BY e.created_at DESC LIMIT ? OFFSET ?",
+                            (EN_PAGE_SIZE + 1, (page - 1) * EN_PAGE_SIZE)).fetchall()
+        if page > 1 and not rows:
+            raise HTTPException(404)
+        views.count(conn, request, section="en")
+    return render(
+        request, "en.html", "en", items=rows[:EN_PAGE_SIZE], page=page, has_next=len(rows) > EN_PAGE_SIZE,
+        title=L["title"] if page == 1 else f"{L['h1']}, page {page} | Gapp.az", description=L["desc"],
+        canonical=paged(L["home"], page),
+        robots="index, follow, max-image-preview:large" if rows else "noindex, follow",
+    )
+
+
+@app.get("/en/news/{slug_id}", response_class=HTMLResponse)
+def en_item(request: Request, slug_id: str):
+    slug, _, raw_id = slug_id.rpartition("-")
+    if not raw_id.isdigit():
+        raise HTTPException(404)
+    with db.session() as conn:
+        item = conn.execute(f"{EN_SELECT} AND e.id = ?", (int(raw_id),)).fetchone()
+        if item is None:
+            raise HTTPException(404)
+        if request.url.path != en_path(item):
+            return RedirectResponse(en_path(item), status_code=301)
+        story = conn.execute("SELECT * FROM stories WHERE id = ?", (item["story_id"],)).fetchone()
+        links = conn.execute(
+            "SELECT a.url, a.title, a.published_at, COALESCE(NULLIF(s.title, ''), s.name) AS source_name "
+            "FROM articles a JOIN sources s ON s.id = a.source_id WHERE a.story_id = ? ORDER BY a.published_at",
+            (story["id"],)).fetchall()
+        more = conn.execute(f"{EN_SELECT} AND e.id != ? ORDER BY e.created_at DESC LIMIT 8", (item["id"],)).fetchall()
+        views.count(conn, request, section="en")
+    return render(
+        request, "en_item.html", "en", item=item, story=story, links=links, more=more,
+        based_on=[a["url"] for a in links][:10], og_image=item["image"] or None,
+        title=f"{item['title']} | Gapp.az", description=meta_description(item["text"]),
+        canonical=en_path(item), crumbs=[(item["title"], en_path(item))]
+    )
+
+
+@app.get("/en/rss.xml")
+def rss_en():
+    with db.session() as conn:
+        rows = conn.execute(f"{EN_SELECT} ORDER BY e.created_at DESC LIMIT 50").fetchall()
+    items = [
+        f"<item><title>{escape(r['title'])}</title><link>{config.SITE_URL}{escape(en_path(r))}</link>"
+        f"<guid>{config.SITE_URL}{escape(en_path(r))}</guid>"
+        f"<pubDate>{format_datetime(parse_iso(r['created_at']))}</pubDate>"
+        f"<description>{escape(r['text'])}</description></item>"
+        for r in rows
+    ]
+    return _xml(
+        '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>'
+        f"<title>Gapp.az: Azerbaijan news in English</title><link>{config.SITE_URL}/en</link>"
+        "<description>Top stories from Azerbaijani media, summarised in English</description><language>en</language>"
+        + "".join(items) + "</channel></rss>"
+    )
+
+
 @app.get("/kurs", response_class=HTMLResponse)
 def info_ru(request: Request):
     return info_page(request, "ru")
@@ -917,6 +1001,10 @@ def sitemap():
     with db.session() as conn:
         urls += [f"<url><loc>{config.SITE_URL}{escape(path)}</loc>" + (f"<lastmod>{mod}</lastmod>" if mod else "") + "</url>"
                  for path, mod in kesinti.sitemap_paths(conn)]
+    urls.append(f"<url><loc>{config.SITE_URL}/en</loc></url>")
+    with db.session() as conn:
+        urls += [f"<url><loc>{config.SITE_URL}{escape(en_path(r))}</loc><lastmod>{r['created_at']}</lastmod></url>"
+                 for r in conn.execute(f"{EN_SELECT} ORDER BY e.created_at DESC LIMIT 5000")]
     urls.append(f"<url><loc>{config.SITE_URL}/video</loc></url>")
     urls.append(f"<url><loc>{config.SITE_URL}/video/channels</loc></url>")
     urls += [
@@ -943,6 +1031,16 @@ def news_sitemap():
         f"<news:publication_date>{r['first_at']}</news:publication_date>"
         f"<news:title>{escape(r['title'])}</news:title></news:news></url>"
         for r in rows
+    ]
+    with db.session() as conn:
+        en_rows = conn.execute(f"{EN_SELECT} AND e.created_at >= ? ORDER BY e.created_at DESC LIMIT 200",
+                               (iso_ago(hours=48),)).fetchall()
+    urls += [
+        f"<url><loc>{config.SITE_URL}{escape(en_path(r))}</loc><news:news><news:publication>"
+        f"<news:name>Gapp.az</news:name><news:language>en</news:language></news:publication>"
+        f"<news:publication_date>{r['created_at']}</news:publication_date>"
+        f"<news:title>{escape(r['title'])}</news:title></news:news></url>"
+        for r in en_rows
     ]
     return _xml(
         '<?xml version="1.0" encoding="UTF-8"?>'

@@ -155,6 +155,17 @@ CREATE TABLE IF NOT EXISTS outage_checked (  -- заметки, уже разо�
     checked_at TEXT NOT NULL,
     ai INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS en_news (    -- короткие новости на английском (gapp/english.py, раздел /en)
+    id INTEGER PRIMARY KEY,
+    story_id INTEGER NOT NULL UNIQUE,    -- сюжет, по которому написана новость
+    status TEXT NOT NULL,                -- ok, dup (то же событие уже есть), skip (не новость), failed
+    slug TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS en_news_created ON en_news(created_at DESC);
 CREATE TABLE IF NOT EXISTS seen_urls (
     url TEXT PRIMARY KEY,
     seen_at TEXT NOT NULL

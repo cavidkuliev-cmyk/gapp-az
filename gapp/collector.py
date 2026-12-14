@@ -13,7 +13,7 @@ import feedparser
 import httpx
 import yaml
 
-from . import config, db, digest, facebook, info, outages, recap, scrape, streets, telegram, trends, videos
+from . import config, db, digest, english, facebook, info, outages, recap, scrape, streets, telegram, trends, videos
 from .textutil import (
     LANGS,
     canonical_url,
@@ -538,6 +538,10 @@ def collect_once(conn: sqlite3.Connection, client: httpx.Client | None = None) -
             stats.update(recap.run(conn, now_utc()))
         except Exception:  # сбой пересказов не должен мешать сбору новостей
             log.exception("пересказы сюжетов упали")
+        try:
+            stats.update(english.run(conn, now_utc()))
+        except Exception:  # сбой английского раздела не должен мешать сбору новостей
+            log.exception("английские новости упали")
     finally:
         if own_client:
             client.close()

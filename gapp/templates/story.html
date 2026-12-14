@@ -17,7 +17,8 @@
 <p class="muted">{{ L.recap_note.format(n=story.recap_sources | sources_label(lang)) }}</p>
 </section>
 {% endif %}
-{% if full %}
+{% if en_row %}<p class="muted" lang="en">In English: <a class="more" href="{{ en_path(en_row) }}">{{ en_row.title }}</a></p>
+{% endif %}{% if full %}
 <section class="full">
 {% for b in full.blocks %}
 {% if b.kind == "p" %}<p>{{ b.text }}</p>
