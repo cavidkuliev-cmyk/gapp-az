@@ -9,8 +9,8 @@
 <link rel="canonical" href="{{ site_url }}{{ canonical }}">
 <link rel="alternate" type="application/rss+xml" title="Gapp.az" href="{{ site_url }}{{ L.rss }}">
 {% if alternates %}{% for code, path in alternates.items() %}<link rel="alternate" hreflang="{{ code }}" href="{{ site_url }}{{ path }}">
-{% endfor %}{% endif %}
-<meta property="og:site_name" content="Gapp.az">
+{% endfor %}<link rel="alternate" hreflang="x-default" href="{{ site_url }}{{ alternates.ru }}">
+{% endif %}<meta property="og:site_name" content="Gapp.az">
 <meta property="og:title" content="{{ title }}">
 <meta property="og:description" content="{{ description }}">
 <meta property="og:url" content="{{ site_url }}{{ canonical }}">
@@ -20,6 +20,8 @@
 <link rel="icon" type="image/png" sizes="512x512" href="/static/icon-512.png">
 <link rel="apple-touch-icon" href="/static/icon-512.png">
 {% block head %}<meta property="og:type" content="website">{% endblock %}
+{% if crumbs %}<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": crumbs_ld(crumbs, L)} | tojson }}</script>
+{% endif %}
 {% if ga_id %}<script async src="https://www.googletagmanager.com/gtag/js?id={{ ga_id }}"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','{{ ga_id }}');</script>
 {% endif %}<style>
@@ -65,6 +67,10 @@ a{color:inherit;text-decoration:none}a:hover{color:#1a5fd0}
 .full .video{position:relative;width:100%;aspect-ratio:16/9;margin:14px 0;background:#000}
 .full .video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .full video{display:block;width:100%;max-height:480px;margin:14px 0;background:#000}
+.recap{margin:14px 0;padding:12px 14px;background:#f5f8fd;border-left:3px solid #1a5fd0}
+.recap h2{margin:0 0 6px;font-size:15px;text-transform:uppercase}
+.recap p{margin:0 0 6px;font-size:17px;line-height:1.55}
+.recap p.muted{margin:0;font-size:13px}
 .srcbox{margin:20px 0 0;padding:10px 12px;background:#f3f3f3}
 .src{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:12px 0;border-top:1px solid #e3e3e3}
 .src b{flex:0 0 150px}.src a{flex:1 1 260px;color:#1a5fd0}
@@ -100,6 +106,11 @@ a{color:inherit;text-decoration:none}a:hover{color:#1a5fd0}
 .tgjoin{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:16px;padding:12px 16px;background:#fff;border-left:4px solid #229ed9}
 .tgjoin span{flex:1 1 260px;font-weight:600}.tgjoin svg{width:28px;height:28px;flex:0 0 28px}
 .tgjoin a{padding:10px 18px;border-radius:4px;background:#229ed9;color:#fff;font-size:15px;font-weight:600}.tgjoin a:hover{color:#fff;background:#1a8bc2}
+.kes h2{margin:22px 0 6px;font-size:20px}.kes h2 a,.kes h3 a{color:#1a5fd0}.kes h3{margin:14px 0 4px;font-size:16px}
+.out{padding:10px 0;border-top:1px solid #e3e3e3}.out .t{font-size:16px}.out p{margin:4px 0;line-height:1.45}
+.warn{display:inline-block;padding:1px 6px;background:#fff4d6;color:#8a5a00;font-size:12px;border-radius:3px}
+.kes .note{margin-top:20px}
+.okbox{margin:16px 0;padding:10px 14px;background:#f5f8fd;border-left:3px solid #1a5fd0}.okbox ul{margin:6px 0 0;padding-left:18px}.okbox a{color:#1a5fd0}
 .foot{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:16px;padding:16px;background:#fff;color:#5c5c5c;font-size:13px}
 .foot span{flex-grow:1}
 @media(max-width:700px){.logo{width:100%;min-height:56px;font-size:26px}.nav{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}.top,.side{max-width:none}.nav{flex:1 1 100%}.search{flex:1 1 0;min-width:0}.search label{display:none}.search input{flex:1;width:auto;min-width:0}}
@@ -110,15 +121,16 @@ a{color:inherit;text-decoration:none}a:hover{color:#1a5fd0}
 <header class="head">
 <a class="logo" href="{{ L.home }}" aria-label="{{ L.logo_label }}">gapp.az<svg aria-hidden="true" width="34" height="10" viewBox="0 0 34 10"><path d="M3 2 Q17 12 31 2" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg></a>
 <nav class="nav" aria-label="{{ L.nav_label }}">
-{% for slug, name in L.rubrics %}<a href="{{ L.rubric }}{{ slug }}"{% if active_rubric == slug %} class="on" aria-current="page"{% endif %}>{{ name }}</a>
-{% endfor %}<a href="/video"{% if active_rubric == "video" %} class="on" aria-current="page"{% endif %}>{{ L.video }}</a></nav>
-<form class="search" role="search" action="{{ L.search }}" method="get">
+{% if lang == "en" %}<a href="{{ L.home }}" class="on">{{ L.latest }}</a>
+{% else %}{% for slug, name in L.rubrics %}<a href="{{ L.rubric }}{{ slug }}"{% if active_rubric == slug %} class="on" aria-current="page"{% endif %}>{{ name }}</a>
+{% endfor %}<a href="/video"{% if active_rubric == "video" %} class="on" aria-current="page"{% endif %}>{{ L.video }}</a>{% endif %}</nav>
+{% if lang != "en" %}<form class="search" role="search" action="{{ L.search }}" method="get">
 <label class="muted" for="q">{{ L.search_word }}</label>
 <input id="q" name="q" type="search" maxlength="100" value="{{ query | default('') }}" placeholder="{{ L.search_placeholder }}">
 <button type="submit">{{ L.find }}</button>
-</form>
+</form>{% endif %}
 <nav class="lang" aria-label="Язык / Dil">
-{% for code in ("ru", "az") %}<a href="{{ (alternates or {}).get(code, i18n[code].home) }}" lang="{{ code }}"{% if code == lang %} class="on" aria-current="true"{% endif %}>{{ code | upper }}</a>
+{% for code in ("ru", "az", "en") %}<a href="{{ (alternates or {}).get(code, i18n[code].home) }}" lang="{{ code }}"{% if code == lang %} class="on" aria-current="true"{% endif %}>{{ code | upper }}</a>
 {% endfor %}</nav>
 </header>
 {% if strip and (strip.rates or strip.weather) %}<a class="strip" href="{{ L.info }}">{% if strip.rates %}{% for code in ("USD", "EUR", "RUB") %}{% if strip.rates.rates[code] %}<span>{{ code }} <b>{{ "%.4f"|format(strip.rates.rates[code].value) }}</b></span>{% endif %}{% endfor %}{% endif %}{% if strip.weather and strip.weather.temp is not none %}<span>{{ L.baku }} <b>{{ "%+d"|format(strip.weather.temp|round|int) }}°</b></span>{% endif %}</a>
@@ -126,16 +138,21 @@ a{color:inherit;text-decoration:none}a:hover{color:#1a5fd0}
 {% block content %}{% endblock %}
 <footer class="foot">
 <span>{{ L.foot }}</span>
-<a href="{{ L.about }}">{{ L.about_link }}</a>
+{% if lang == "en" %}<a href="{{ i18n.ru.home }}">Gapp.az in Russian</a>
+<a href="{{ i18n.az.home }}">Gapp.az in Azerbaijani</a>
+<a href="{{ i18n.ru.about }}">About (in Russian)</a>
+<a href="{{ L.rss }}">RSS</a>
+{% else %}<a href="{{ L.about }}">{{ L.about_link }}</a>
 <a href="{{ L.about }}#pravo">{{ L.rights }}</a>
 <a href="{{ L.about }}#bot">{{ L.bot }}</a>
 <a href="{{ L.main_news }}">{{ L.top }}</a>
 <a href="{{ L.digest }}">{{ L.digest_link }}</a>
 <a href="{{ L.trends_path }}">{{ L.trends }}</a>
 <a href="{{ L.info }}">{{ L.info_link }}</a>
+<a href="{{ '/az/kesinti' if lang == 'az' else '/otklyucheniya' }}">{{ 'İşıq, su, qaz kəsintiləri' if lang == 'az' else 'Отключения света, воды и газа' }}</a>
 <a href="/video">{{ L.video }}</a>
 <a href="{{ L.rss }}">RSS</a>
-</footer>
+{% endif %}</footer>
 </div>
 </body>
 </html>

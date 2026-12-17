@@ -109,6 +109,68 @@ CREATE TABLE IF NOT EXISTS articles (
 CREATE UNIQUE INDEX IF NOT EXISTS articles_source_title ON articles(source_id, title_hash);
 CREATE INDEX IF NOT EXISTS articles_story ON articles(story_id);
 CREATE INDEX IF NOT EXISTS articles_published ON articles(published_at DESC);
+CREATE TABLE IF NOT EXISTS outages (     -- плановые отключения света, воды и газа в Баку (gapp/outages.py)
+    id INTEGER PRIMARY KEY,
+    service TEXT NOT NULL,               -- isiq, su, qaz
+    kind TEXT NOT NULL DEFAULT 'plan',   -- plan или qeza (авария)
+    day TEXT NOT NULL,                   -- ГГГГ-ММ-ДД по Баку
+    day_end TEXT NOT NULL,               -- последний день, если работы на несколько дней
+    time_from TEXT NOT NULL DEFAULT '',  -- ЧЧ:ММ, пусто если не указано
+    time_to TEXT NOT NULL DEFAULT '',
+    district TEXT NOT NULL DEFAULT '',   -- slug района из places.yaml, пусто если не назван
+    settlement TEXT NOT NULL DEFAULT '', -- slug посёлка
+    streets TEXT NOT NULL DEFAULT '[]',  -- JSON: улицы как в объявлении
+    houses TEXT NOT NULL DEFAULT '',
+    reason_az TEXT NOT NULL DEFAULT '',
+    reason_ru TEXT NOT NULL DEFAULT '',
+    agency TEXT NOT NULL DEFAULT '',
+    disputed INTEGER NOT NULL DEFAULT 0, -- даты или часы в источниках расходятся
+    note TEXT NOT NULL DEFAULT '',       -- кусок текста объявления об этом участке
+    slug TEXT NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (service, slug)
+);
+CREATE INDEX IF NOT EXISTS outages_day ON outages(day, day_end);
+CREATE TABLE IF NOT EXISTS streets (     -- улицы Баку из OpenStreetMap (gapp/streets.py)
+    id INTEGER PRIMARY KEY,
+    district TEXT NOT NULL,              -- slug района из places.yaml
+    name_az TEXT NOT NULL DEFAULT '',
+    name_ru TEXT NOT NULL DEFAULT '',
+    variants TEXT NOT NULL DEFAULT '[]', -- JSON: все написания из OSM (name, name:az, name:ru, old_name...)
+    words TEXT NOT NULL DEFAULT '',      -- значимые слова всех написаний, свёрнутые, через пробел
+    kind TEXT NOT NULL DEFAULT 'kuce',
+    osm_ids TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS streets_district ON streets(district);
+CREATE TABLE IF NOT EXISTS outage_sources (
+    outage_id INTEGER NOT NULL REFERENCES outages(id) ON DELETE CASCADE,
+    article_id INTEGER NOT NULL,
+    url TEXT NOT NULL,
+    source TEXT NOT NULL,
+    lang TEXT NOT NULL,
+    published_at TEXT NOT NULL,
+    PRIMARY KEY (outage_id, article_id)
+);
+CREATE TABLE IF NOT EXISTS outage_checked (  -- заметки, уже разобранные на отключения
+    article_id INTEGER PRIMARY KEY,
+    result TEXT NOT NULL,
+    checked_at TEXT NOT NULL,
+    ai INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS en_news (    -- короткие новости на английском (gapp/english.py, раздел /en)
+    id INTEGER PRIMARY KEY,
+    story_id INTEGER NOT NULL UNIQUE,    -- сюжет, по которому написана новость
+    status TEXT NOT NULL,                -- ok, dup (то же событие уже есть), skip (не новость), failed
+    slug TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS en_news_created ON en_news(created_at DESC);
 CREATE TABLE IF NOT EXISTS seen_urls (
     url TEXT PRIMARY KEY,
     seen_at TEXT NOT NULL
@@ -164,6 +226,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("videos", "is_az", "INTEGER NOT NULL DEFAULT 0"),   # название или язык ролика азербайджанские
         # Сюжет скрыт с сайта вручную (админка).
         ("stories", "hidden", "INTEGER NOT NULL DEFAULT 0"),
+        # Свой пересказ сюжета (gapp/recap.py): текст, когда написан или была попытка, от скольких изданий.
+        ("stories", "recap", "TEXT NOT NULL DEFAULT ''"),
+        ("stories", "recap_at", "TEXT NOT NULL DEFAULT ''"),
+        ("stories", "recap_sources", "INTEGER NOT NULL DEFAULT 0"),
+        # Улицы отключения, сопоставленные со справочником streets: [{"raw", "az", "ru", "slug"} или {"raw"}].
+        ("outages", "streets_matched", "TEXT NOT NULL DEFAULT '[]'"),
     ):
         have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         if name not in have:

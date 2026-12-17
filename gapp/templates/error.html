@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<main class="cols">
+<section class="story">
+<h1>{{ L.notfound_h }}</h1>
+<p>{{ L.notfound_text }}</p>
+<p><a class="btn" style="display:inline-block" href="{{ L.home }}">{{ L.notfound_home }}</a></p>
+{% if fresh %}<h2 style="font-size:17px;margin:20px 0 8px">{{ L.notfound_fresh }}</h2>
+<ul>{% for s in fresh %}<li style="margin:0 0 8px"><a href="{{ story_path(s) }}">{{ s.title }}</a></li>{% endfor %}</ul>{% endif %}
+</section>
+</main>
+{% endblock %}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block head %}<meta property="og:type" content="website">
 <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/", "logo": site_url ~ "/static/icon-512.png", "email": "info@gapp.az"} | tojson }}</script>
-<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "WebSite", "name": "Gapp.az", "url": site_url ~ L.home, "inLanguage": lang, "potentialAction": {"@type": "SearchAction", "target": site_url ~ L.search ~ "?q={q}", "query-input": "required name=q"}} | tojson }}</script>{% endblock %}
+<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "WebSite", "name": "Gapp.az", "alternateName": ["Gapp", "gapp.az"], "url": site_url ~ L.home, "inLanguage": lang, "potentialAction": {"@type": "SearchAction", "target": site_url ~ L.search ~ "?q={q}", "query-input": "required name=q"}} | tojson }}</script>{% endblock %}
 {% block content %}
 {% if telegram_public and page == 1 %}
 <section class="tgjoin" aria-label="Telegram">
@@ -26,7 +26,7 @@
 </section>
 {% endif %}
 <section class="feed" aria-label="{{ L.all }}">
-<h1 class="tag gray">{{ L.all }}</h1>
+<h1 class="tag gray">{{ L.all_h1 }}</h1>
 {% include "_rows.html" %}
 </section>
 <aside class="side" aria-label="{{ L.sources }}">

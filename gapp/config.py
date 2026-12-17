@@ -100,6 +100,34 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # включаются отдельно: GAPP_DIGEST_AI=1 (нужен ещё ключ) и GAPP_DIGEST_TELEGRAM=1.
 DIGEST_AI = os.environ.get("GAPP_DIGEST_AI", "0") in ("1", "true", "yes")
 DIGEST_TELEGRAM = os.environ.get("GAPP_DIGEST_TELEGRAM", "0") in ("1", "true", "yes")
+
+# Свои пересказы сюжетов (gapp/recap.py). Работают, только если в .env есть ANTHROPIC_API_KEY.
+RECAP_ON = os.environ.get("GAPP_RECAP", "1") in ("1", "true", "yes")
+RECAP_MODEL = os.environ.get("GAPP_RECAP_MODEL", "claude-haiku-5-5")
+RECAP_MIN_SOURCES = int(os.environ.get("GAPP_RECAP_MIN_SOURCES", "2"))
+# Потолок запросов к Claude за сутки и за один обход: всплеск новостей не раздует счёт.
+RECAP_DAILY_LIMIT = int(os.environ.get("GAPP_RECAP_DAILY_LIMIT", "300"))
+RECAP_PER_PASS = int(os.environ.get("GAPP_RECAP_PER_PASS", "15"))
+# Пересказ переписывается, когда изданий стало вдвое больше, пока их меньше этого числа.
+RECAP_REFRESH_UNTIL = int(os.environ.get("GAPP_RECAP_REFRESH_UNTIL", "6"))
+# Насколько старые сюжеты дописывать.
+RECAP_BACKFILL_DAYS = int(os.environ.get("GAPP_RECAP_BACKFILL_DAYS", "30"))
+# Раздел отключений света, воды и газа (gapp/outages.py). Выключить разбор: GAPP_OUTAGES=0.
+OUTAGES_ON = os.environ.get("GAPP_OUTAGES", "1") not in ("0", "false", "no", "")
+# Короткие новости на английском (gapp/english.py, раздел /en). Работают, только если в .env есть
+# ANTHROPIC_API_KEY. Выключить: GAPP_EN=0.
+EN_ON = os.environ.get("GAPP_EN", "1") in ("1", "true", "yes")
+EN_MODEL = os.environ.get("GAPP_EN_MODEL", "claude-haiku-5-5")
+EN_MIN_SOURCES = int(os.environ.get("GAPP_EN_MIN_SOURCES", "3"))     # в раздел идут сюжеты от стольких изданий
+EN_DAILY_LIMIT = int(os.environ.get("GAPP_EN_DAILY_LIMIT", "30"))    # запросов к модели за сутки
+EN_PER_PASS = int(os.environ.get("GAPP_EN_PER_PASS", "4"))           # за один обход сборщика
+EN_WINDOW_HOURS = int(os.environ.get("GAPP_EN_WINDOW_HOURS", "24"))  # сюжеты не старше этого
+
+# Улицы и дома разбирает Claude, если задан ANTHROPIC_API_KEY. Только правила: GAPP_OUTAGES_AI=0.
+OUTAGES_AI = os.environ.get("GAPP_OUTAGES_AI", "1") not in ("0", "false", "no", "")
+OUTAGES_MODEL = os.environ.get("GAPP_OUTAGES_MODEL", "claude-haiku-5-5")
+OUTAGES_AI_DAILY_LIMIT = int(os.environ.get("GAPP_OUTAGES_AI_DAILY_LIMIT", "100"))
+
 # Как часто обновлять список, минуты. Один запрос стоит 1 единицу из 10 000 в сутки.
 VIDEO_POLL_MINUTES = int(os.environ.get("GAPP_VIDEO_POLL_MINUTES", "60"))
 # В списке показываются ролики, опубликованные не раньше этого числа часов назад.
@@ -189,11 +217,14 @@ I18N = {
         "logo_label": "Gapp.az, на главную", "nav_label": "Рубрики",
         "search_word": "Поиск", "search_placeholder": "по новостям", "find": "Найти",
         "top": "Главные новости", "top_note": "Сюжеты, о которых сейчас пишет больше всего изданий",
-        "all": "Все новости", "sources": "Источники", "empty": "Пока здесь нет новостей.",
+        "all": "Все новости", "all_h1": "Новости Азербайджана сегодня",
+        "notfound_h": "Страница не найдена", "notfound_text": "Такой страницы нет: возможно, новость удалена или адрес набран с ошибкой.",
+        "notfound_home": "На главную", "notfound_fresh": "Свежие новости", "sources": "Источники", "empty": "Пока здесь нет новостей.",
         "pages": "Страницы", "newer": "Новее", "more": "Показать ещё", "also": "ещё",
         "min_query": "Введите не меньше трёх букв.", "main": "Главная", "crumbs": "Навигация",
         "share": "Поделиться", "share_label": "Поделиться новостью",
         "tg_join": "Главные новости Азербайджана в нашем Telegram-канале", "tg_button": "Подписаться",
+        "recap_h": "Кратко", "recap_note": "Пересказ Gapp.az · {n}",
         "who": "Кто об этом пишет", "read_at": "Читать на сайте {name}", "photo": "Фото",
         "related_label": "Ещё по теме", "related": "{name}: ещё новости",
         "source_word": "Источник", "original": "оригинал статьи", "site_link": "Сайт издания",
@@ -243,11 +274,14 @@ I18N = {
         "logo_label": "Gapp.az, ana səhifə", "nav_label": "Rubrikalar",
         "search_word": "Axtarış", "search_placeholder": "xəbərlərdə", "find": "Axtar",
         "top": "Əsas xəbərlər", "top_note": "Hazırda ən çox nəşrin yazdığı mövzular",
-        "all": "Bütün xəbərlər", "sources": "Mənbələr", "empty": "Hələlik burada xəbər yoxdur.",
+        "all": "Bütün xəbərlər", "all_h1": "Azərbaycan xəbərləri bu gün",
+        "notfound_h": "Səhifə tapılmadı", "notfound_text": "Belə səhifə yoxdur: ola bilsin, xəbər silinib və ya ünvan səhv yazılıb.",
+        "notfound_home": "Ana səhifəyə", "notfound_fresh": "Son xəbərlər", "sources": "Mənbələr", "empty": "Hələlik burada xəbər yoxdur.",
         "pages": "Səhifələr", "newer": "Daha yeni", "more": "Daha çox", "also": "daha",
         "min_query": "Ən azı üç hərf daxil edin.", "main": "Ana səhifə", "crumbs": "Naviqasiya",
         "share": "Paylaş", "share_label": "Xəbəri paylaş",
         "tg_join": "Azərbaycanın əsas xəbərləri Telegram kanalımızda", "tg_button": "Abunə ol",
+        "recap_h": "Qısaca", "recap_note": "Gapp.az xülasəsi · {n}",
         "who": "Bu barədə kim yazır", "read_at": "{name} saytında oxu", "photo": "Foto",
         "related_label": "Mövzu üzrə", "related": "{name}: digər xəbərlər",
         "source_word": "Mənbə", "original": "orijinal məqalə", "site_link": "Nəşrin saytı",
@@ -256,4 +290,31 @@ I18N = {
         "foot": "Gapp.az Azərbaycan nəşrlərinin xəbərlərini toplayır və mənbənin saytına yönləndirir",
         "about_link": "Layihə haqqında", "rights": "Müəllif hüququ sahiblərinə", "bot": "Bot haqqında",
     },
+}
+
+# Английский раздел /en: не полная языковая версия (рубрик, поиска и курса там нет), а короткие новости
+# для иностранцев. Подвал и шапка берут отсюда только нужные строки; LANGS он не входит.
+EN_RUBRICS = {
+    "politika": "Politics", "obshestvo": "Society", "proisshestviya": "Incidents", "ekonomika": "Economy",
+    "kultura": "Culture", "nauka": "Science & tech", "sport": "Sport", "internet": "Internet", "avto": "Auto",
+    "raznoe": "Other",
+}
+I18N["en"] = {
+    "html_lang": "en", "locale": "en_US", "home": "/en", "rss": "/en/rss.xml", "story": "/en/news/",
+    "rubrics": [], "rubric_names": EN_RUBRICS, "logo_label": "Gapp.az English, home", "nav_label": "Sections",
+    "main": "Home", "crumbs": "Navigation", "months": ["January", "February", "March", "April", "May", "June", "July",
+                                                      "August", "September", "October", "November", "December"],
+    "title": "Azerbaijan news in English: top stories in brief | Gapp.az",
+    "desc": ("The day's main news from Azerbaijan in English: short summaries of the stories most covered "
+             "by Azerbaijani media, with links to the original reports."),
+    "h1": "Azerbaijan news in English",
+    "lead": ("The biggest stories of the day from Azerbaijani media, summarised in English. "
+             "Each story is covered by at least three outlets; links lead to the original reports."),
+    "note": ("Summaries are written automatically with AI from reports in Russian and Azerbaijani. "
+             "Check the original sources for details."),
+    "sources": "Sources", "original_lang": {"ru": "in Russian", "az": "in Azerbaijani"},
+    "full_story": "All coverage on Gapp.az ({lang})", "newer": "Newer", "more": "Older news", "pages": "Pages",
+    "empty": "The first English summaries will appear shortly.", "latest": "Latest in English",
+    "foot": "Gapp.az collects news from Azerbaijani media and links to the original sources",
+    "outlets": "{n} outlets",
 }

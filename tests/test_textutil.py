@@ -55,3 +55,30 @@ def test_clean_text_keeps_punctuation_next_to_inline_tags():
     from gapp.textutil import clean_text
 
     assert clean_text("Хвост <b>статьи</b>. А <a href='x'>ссылка</a>, да.<p>Новый</p>абзац") == "Хвост статьи. А ссылка, да. Новый абзац"
+
+
+def test_leading_url_and_repeated_title_are_cut():
+    from gapp.textutil import clean_paragraphs
+    title = "В Майами при участии Президента Ильхама Алиева подписан ряд документов - ФОТО"
+    body = ["https://news.day.az/officialchronicle/1881188.html " + title + " 12 декабря в Майами при участии "
+            "Президента Азербайджанской Республики Ильхама Алиева был подписан ряд документов.", "Второй абзац."]
+    first = ("12 декабря в Майами при участии Президента Азербайджанской Республики Ильхама Алиева был подписан ряд "
+             "документов.")
+    assert clean_paragraphs(body, title) == [first, "Второй абзац."]
+    # Без адреса и заголовка абзац не трогаем, и заголовок в середине текста тоже.
+    plain = ["Сегодня " + title + " и ещё много слов дальше по тексту статьи."]
+    assert clean_paragraphs(plain, title) == plain
+
+
+def test_lead_outside_body_is_restored_from_feed_summary():
+    from gapp.textutil import missing_lead
+    lead = ("Более 130 тысяч человек приняли участие в массовых акциях протеста против ультраправой партии "
+            "«Альтернатива для Германии» (АдГ). Такую цифру приводит организация Campact.")
+    body = ["Отмечается, что демонстранты требуют проверить возможность запрета партии.",
+            "Организатором протестов выступила инициатива PRÜF."]
+    assert missing_lead(lead, body, "Массовые протесты в Германии") == lead
+    assert missing_lead(lead, [lead] + body) == ""                       # лид уже в тексте
+    assert missing_lead(lead[:120] + "…", body) == ""                    # обрезанный анонс не ставим
+    assert missing_lead("Коротко.", body) == ""
+    assert missing_lead("Массовые протесты в Германии собрали больше ста тысяч человек в сорока городах",
+                        body, "Массовые протесты в Германии собрали больше ста тысяч человек в сорока городах") == ""

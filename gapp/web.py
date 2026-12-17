@@ -11,12 +11,13 @@ from xml.sax.saxutils import escape
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exception_handlers import http_exception_handler as default_http_exception_handler
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.exceptions import RequestValidationError
 from starlette.routing import Match
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import admin, config, db, digest, info, scrape, textutil, trends, views
+from . import admin, config, db, digest, info, kesinti, scrape, textutil, trends, views
 from .textutil import slugify
 
 BAKU = timezone(timedelta(hours=4))
@@ -86,6 +87,15 @@ def sources_label(n: int, lang: str = "ru") -> str:
     return plural(n, "источник", "источника", "источников")
 
 
+def meta_description(text: str, limit: int = 160) -> str:
+    """Описание для поиска: до limit знаков, обрезано по слову."""
+    text = " ".join((text or "").split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1]
+    return (cut[:cut.rfind(" ")] if " " in cut else cut).rstrip(",;:-—") + "…"
+
+
 def story_path(story) -> str:
     return f"{config.I18N[story['lang']]['story']}{story['slug']}-{story['id']}"
 
@@ -104,7 +114,14 @@ templates.env.filters["ago_label"] = ago_label
 templates.env.filters["full_time"] = full_time
 templates.env.filters["baku_iso"] = baku_iso
 templates.env.filters["sources_label"] = sources_label
-templates.env.globals.update(site_url=config.SITE_URL, ga_id=config.GA_ID, telegram_public=config.TELEGRAM_PUBLIC, story_path=story_path, i18n=config.I18N)
+def crumbs_ld(crumbs, L) -> list[dict]:
+    """Хлебные крошки для Google: «Главная» и дальше путь до этой страницы."""
+    items = [(L["main"], L["home"]), *crumbs]
+    return [{"@type": "ListItem", "position": n, "name": name, "item": config.SITE_URL + path}
+            for n, (name, path) in enumerate(items, 1)]
+
+
+templates.env.globals.update(crumbs_ld=crumbs_ld, site_url=config.SITE_URL, ga_id=config.GA_ID, telegram_public=config.TELEGRAM_PUBLIC, story_path=story_path, i18n=config.I18N)
 admin.templates.env.globals["story_path"] = story_path
 
 
@@ -131,10 +148,14 @@ def media_item(item: dict) -> dict:
     return {"kind": "link", "url": url}
 
 
-def full_blocks(body: str, media: list[dict]) -> list[dict]:
+def full_blocks(body: str, media: list[dict], title: str = "", summary: str = "") -> list[dict]:
     """Абзацы статьи, между которыми расставлены её фото и видео."""
-    # Уже сохранённые тексты тоже чистим: подписи, реклама, «читайте также» не показываются.
-    paragraphs = textutil.clean_paragraphs(body.split("\n"))
+    # Уже сохранённые тексты тоже чистим: подписи, реклама, «читайте также», адрес и заголовок в начале.
+    paragraphs = textutil.clean_paragraphs(body.split("\n"), title)
+    # Лид, стоящий на сайте отдельно от абзацев, возвращаем в начало из анонса ленты.
+    lead = textutil.missing_lead(summary, paragraphs, title)
+    if lead:
+        paragraphs.insert(0, lead)
     # Уже сохранённые вложения тоже чистим: значки, кнопки и реклама не показываются.
     items = [media_item(m) for m in scrape.dedupe_images(
         [m for m in media if m.get("type") == "video" or not scrape.is_junk_media(m.get("url", ""))])]
@@ -227,12 +248,14 @@ def source_page(request: Request, lang: str, slug: str, page: int):
             "WHERE a.source_id = ? AND st.hidden = 0 ORDER BY a.published_at DESC LIMIT ? OFFSET ?",
             (source["name"], source["id"], PAGE_SIZE + 1, (page - 1) * PAGE_SIZE),
         ).fetchall()
+    if page > 1 and not rows:
+        raise HTTPException(404)
     return render(
         request, "list.html", lang, feed=rows[:PAGE_SIZE], page=page, has_next=len(rows) > PAGE_SIZE,
         heading=source["name"], base_path=source["path"], site_link=source["site"],
         title=L["source_title"].format(name=source["name"]),
         description=L["source_desc"].format(name=source["name"]),
-        canonical=paged(source["path"], page),
+        canonical=paged(source["path"], page), crumbs=[(source["name"], source["path"])],
     )
 
 
@@ -274,6 +297,8 @@ def build_home(request: Request, lang: str, page: int):
     with db.session() as conn:
         top = top_stories(conn, lang)
         feed, has_next = story_list(conn, lang, None, page)
+        if page > 1 and not feed:
+            raise HTTPException(404)
         sources = active_sources(conn, lang)
         popular = most_read(conn, lang) if page == 1 else []
         views.count(conn, request, section="home")
@@ -293,13 +318,15 @@ def rubric_page(request: Request, lang: str, slug: str, page: int):
     path = L["rubric"] + slug
     with db.session() as conn:
         feed, has_next = story_list(conn, lang, slug, page)
+        if page > 1 and not feed:
+            raise HTTPException(404)
         top = top_stories(conn, lang, slug, 5) if page == 1 else []
         views.count(conn, request, section="rubric")
     return render(
         request, "list.html", lang, feed=feed, top=top, page=page, has_next=has_next, heading=name,
         base_path=path, active_rubric=slug,
         title=L["rubric_title"].format(name=name), description=L["rubric_desc"].format(name=name),
-        canonical=paged(path, page),
+        canonical=paged(path, page), crumbs=[(name, path)],
         alternates={code: config.I18N[code]["rubric"] + slug for code in config.LANGS} if page == 1 else None,
     )
 
@@ -317,7 +344,7 @@ def story_page(request: Request, slug_id: str):
             return RedirectResponse(story_path(item), status_code=301)
         views.count(conn, request, item["id"])
         articles = conn.execute(
-            "SELECT a.*, COALESCE(NULLIF(s.title, ''), s.name) AS source_name, s.show_text "
+            "SELECT a.*, COALESCE(NULLIF(s.title, ''), s.name) AS source_name, s.site AS source_site, s.show_text "
             "FROM articles a JOIN sources s ON s.id = a.source_id "
             "WHERE a.story_id = ? ORDER BY a.published_at",
             (item["id"],),
@@ -326,21 +353,30 @@ def story_page(request: Request, slug_id: str):
             "SELECT * FROM stories WHERE lang = ? AND rubric = ? AND id != ? AND hidden = 0 ORDER BY last_at DESC LIMIT 8",
             (item["lang"], item["rubric"], item["id"]),
         ).fetchall()
+        en_row = conn.execute("SELECT id, slug, title FROM en_news WHERE story_id = ? AND status = 'ok' AND hidden = 0",
+                              (item["id"],)).fetchone()
+        outage_rows = kesinti.for_articles(conn, [a["id"] for a in articles])
+        outage_links = [(f"{r['day'][8:10].lstrip('0')} {config.I18N[item['lang']]['months'][int(r['day'][5:7]) - 1]}, "
+                         f"{kesinti.T[item['lang']]['service'][r['service']]}: {kesinti.place_label(r, item['lang'])}",
+                         kesinti.outage_path(r, item["lang"])) for r in outage_rows]
     indexable = item["source_count"] >= config.INDEX_MIN_SOURCES
     # Полный текст показываем от первого источника, у которого он есть и разрешён.
     full = None
     if config.SHOW_FULL_TEXT:
         # Из источников сюжета берём статью с самым богатым набором фото (при равенстве самую раннюю).
-        candidates = [(a, full_blocks(a["body"], json.loads(a["media"] or "[]")))
+        candidates = [(a, full_blocks(a["body"], json.loads(a["media"] or "[]"), a["title"], a["summary"]))
                       for a in articles if a["body"] and a["show_text"]]
         if candidates:
             row, blocks = max(candidates, key=lambda c: sum(b["kind"] != "p" for b in c[1]))
-            full = {"row": row, "blocks": blocks}
+            # Первое фото в начале текста видно сразу: его грузим без задержки и подписываем заголовком.
+            first_image = next((i for i, b in enumerate(blocks[:3]) if b["kind"] == "image"), -1)
+            full = {"row": row, "blocks": blocks, "first_image": first_image}
     return render(
         request, "story.html", item["lang"], story=item, articles=articles, related=related, full=full, og_image=item["image"] or None,
+        outage_links=outage_links, K=kesinti.T[item["lang"]], en_row=en_row,
         indexable=indexable, active_rubric=item["rubric"],
         title=f"{item['title']} | Gapp.az",
-        description=item["summary"] or item["title"],
+        description=meta_description(item["recap"] or item["summary"]) or item["title"],
         canonical=story_path(item),
         robots="index, follow, max-image-preview:large" if indexable else "noindex, follow",
     )
@@ -370,7 +406,7 @@ def about_page(request: Request, lang: str):
     L = config.I18N[lang]
     return render(
         request, "about.html", lang, title=L["about_title"], description=L["about_desc"],
-        canonical=L["about"],
+        canonical=L["about"], crumbs=[(L["about_link"], L["about"])],
         alternates={code: config.I18N[code]["about"] for code in config.LANGS},
     )
 
@@ -396,7 +432,7 @@ def main_news_page(request: Request, lang: str):
     return render(
         request, "list.html", lang, feed=feed, page=1, has_next=False, heading=L["top"], intro=L["top_note"],
         base_path=L["main_news"], title=L["main_news_title"], description=L["main_news_desc"],
-        canonical=L["main_news"],
+        canonical=L["main_news"], crumbs=[(L["top"], L["main_news"])],
         alternates={code: config.I18N[code]["main_news"] for code in config.LANGS},
     )
 
@@ -419,7 +455,7 @@ def trends_page(request: Request, lang: str):
         views.count(conn, request, section="trends")
     return render(
         request, "trends.html", lang, trends=items, title=L["trends_title"], description=L["trends_desc"],
-        canonical=L["trends_path"], robots="index, follow" if items else "noindex, follow",
+        canonical=L["trends_path"], crumbs=[(L["trends"], L["trends_path"])], robots="index, follow" if items else "noindex, follow",
         alternates={code: config.I18N[code]["trends_path"] for code in config.LANGS},
     )
 
@@ -455,7 +491,7 @@ def digest_page(request: Request, lang: str, day: str | None = None):
         request, "digest.html", lang, digest=item, date=date, archive=[d for d in archive if not item or d != item["day"]],
         day_label=lambda d: digest.date_label(d, lang),
         title=L["digest_title"].format(date=date) if item else f"{L['digest_link']} | Gapp.az",
-        description=L["digest_desc"], canonical=path,
+        description=L["digest_desc"], canonical=path, crumbs=[(L["digest_link"], L["digest"])] + ([(date or day, path)] if day else []),
         robots="index, follow, max-image-preview:large" if item else "noindex, follow",
         alternates=None if day else {code: config.I18N[code]["digest"] for code in config.LANGS},
     )
@@ -479,6 +515,177 @@ def digest_az(request: Request):
 @app.get("/az/xulase/{day}", response_class=HTMLResponse)
 def digest_az_day(request: Request, day: str):
     return digest_page(request, "az", day)
+
+
+# --- Раздел отключений света, воды и газа (gapp/kesinti.py) ------------------------------------------
+
+def _kesinti_alt(lang_paths) -> dict:
+    return {code: lang_paths(code) for code in config.LANGS}
+
+
+def kesinti_page(request: Request, lang: str, parts: list[str]):
+    K = kesinti.T[lang]
+    now = datetime.now(timezone.utc)
+    today = kesinti.today(now)
+    base = kesinti.base(lang)
+    crumbs = [(K["section"], base)]
+    ctx = {"K": K, "kesinti": kesinti, "today": today, "sections": [], "one": None, "robots": "index, follow"}
+    with db.session() as conn:
+        views.count(conn, request, section="kesinti")
+        districts = [(slug, kesinti.district_name(slug, lang), kesinti.district_path(slug, lang))
+                     for slug in kesinti.places.districts()]
+        services = [(s, K["service"][s], kesinti.service_path(s, lang)) for s in kesinti.SERVICE_SLUGS[lang]]
+        ctx.update(districts=districts, services=services)
+
+        def day_section(day, h2, empty, link=None):
+            items = kesinti.view(conn, kesinti.for_day(conn, day), lang)
+            after = (K["see_tomorrow"], f"{base}/{K['tomorrow']}") if day == today else None
+            return {"h2": h2, "link": link, "groups": kesinti.by_district(items), "empty": empty, "n": len(items),
+                    "after": after}
+
+        tomorrow = today + timedelta(days=1)
+        rel = {K["today"]: (today, "today_word", "empty_today"), K["tomorrow"]: (tomorrow, "tomorrow_word", "empty_tomorrow")}
+        if not parts:
+            ctx["sections"] = [
+                day_section(today, f"{K['today_word']}, {kesinti.date_label(today, lang)}", K["empty_today"],
+                            f"{base}/{K['today']}"),
+                day_section(tomorrow, f"{K['tomorrow_word']}, {kesinti.date_label(tomorrow, lang)}", K["empty_tomorrow"],
+                            f"{base}/{K['tomorrow']}"),
+            ]
+            ctx.update(h1=K["section_h"], title=K["title_section"], description=K["desc_section"], canonical=base,
+                       alternates=_kesinti_alt(kesinti.base))
+            crumbs = crumbs[:1]
+        elif len(parts) == 1 and parts[0] in rel:
+            day, word_key, empty_key = rel[parts[0]]
+            label = kesinti.date_label(day, lang)
+            word = K[word_key]
+            ctx["sections"] = [day_section(day, f"{word}, {label}", K[empty_key])]
+            if parts[0] == K["today"]:
+                ctx["sections"].append(day_section(tomorrow, f"{K['tomorrow_word']}, {kesinti.date_label(tomorrow, lang)}",
+                                                   K["empty_tomorrow"], f"{base}/{K['tomorrow']}"))
+            key = "today" if parts[0] == K["today"] else "tomorrow"
+            ctx.update(h1=f"{word} ({label}): {K['section_h'][0].lower()}{K['section_h'][1:]}" if lang == "ru" else
+                       f"{word} ({label}) Bakıda işıq, su və qaz olmayacaq ünvanlar",
+                       title=K["title_day_rel"].format(word=word, word_l=word.lower(), date=label),
+                       description=K["desc_day_rel"].format(word=word, date=label),
+                       canonical=f"{base}/{parts[0]}",
+                       alternates=_kesinti_alt(lambda c: f"{kesinti.base(c)}/{kesinti.T[c][key]}"))
+            crumbs.append((word, f"{base}/{parts[0]}"))
+        elif len(parts) == 1 and DIGEST_DAY.match(parts[0]):
+            try:
+                day = datetime.strptime(parts[0], "%Y-%m-%d").date()
+            except ValueError:
+                raise HTTPException(404)
+            if abs((day - today).days) > 400:
+                raise HTTPException(404)
+            label = f"{kesinti.date_label(day, lang)} {day.year}"
+            sec = day_section(day, label, K["empty"])
+            ctx["sections"] = [sec]
+            ctx.update(h1=K["title_day"].format(date=label).replace(" | Gapp.az", ""),
+                       title=K["title_day"].format(date=label), description=K["desc_day_rel"].format(word=label, date="").rstrip(", "),
+                       canonical=kesinti.day_path(day, lang), alternates=_kesinti_alt(lambda c: kesinti.day_path(day, c)),
+                       robots="index, follow" if sec["n"] else "noindex, follow")
+            crumbs.append((label, kesinti.day_path(day, lang)))
+        elif len(parts) in (1, 2) and kesinti.service_from_slug(parts[0], lang):
+            service = kesinti.service_from_slug(parts[0], lang)
+            off = K["service_off"][service]
+            if len(parts) == 1:
+                upcoming = kesinti.view(conn, kesinti.for_range(conn, today, today + timedelta(days=60),
+                                                                " AND service = ?", (service,)), lang)
+                past = kesinti.view(conn, kesinti.for_range(conn, today - timedelta(days=kesinti.HISTORY_DAYS),
+                                                            today - timedelta(days=1), " AND service = ? AND day_end < ?",
+                                                            (service, today.isoformat())), lang)
+                ctx["sections"] = [
+                    {"h2": K["upcoming"], "list": upcoming, "empty": K["empty"], "n": len(upcoming)},
+                    {"h2": K["past"].format(days=kesinti.HISTORY_DAYS), "list": list(reversed(past)), "empty": K["empty"],
+                     "n": len(past)},
+                ]
+                ctx.update(h1=K["title_service"].format(off=off, Off=off[0].upper() + off[1:]).replace(" | Gapp.az", ""),
+                           title=K["title_service"].format(off=off, Off=off[0].upper() + off[1:]),
+                           description=K["desc_service"].format(off=off, Off=off[0].upper() + off[1:]),
+                           canonical=kesinti.service_path(service, lang),
+                           alternates=_kesinti_alt(lambda c: kesinti.service_path(service, c)))
+                crumbs.append((K["service"][service], kesinti.service_path(service, lang)))
+            else:
+                row = conn.execute("SELECT * FROM outages WHERE service = ? AND slug = ? AND hidden = 0",
+                                   (service, parts[1])).fetchone()
+                if row is None:
+                    raise HTTPException(404)
+                item = kesinti.view(conn, [row], lang)[0]
+                label = f"{item['days']} {item['day'].year}"
+                ctx["one"] = item
+                h = K["title_one"].format(date=label, place=item["place"], off=off, Off=off[0].upper() + off[1:])
+                ctx.update(h1=h.replace(" | Gapp.az", ""), title=h,
+                           description=meta_description(f"{item['place']}, {label} {item['hours']}. "
+                                                        f"{', '.join(item['streets'][:8])}"),
+                           canonical=item["path"], alternates=_kesinti_alt(lambda c: kesinti.outage_path(row, c)))
+                crumbs += [(K["service"][service], kesinti.service_path(service, lang)), (item["short_place"], item["path"])]
+        elif len(parts) in (2, 3) and parts[0] == K["city"] and parts[1] in kesinti.places.districts():
+            district = parts[1]
+            settlement = parts[2] if len(parts) == 3 else ""
+            if settlement:
+                place = kesinti.places.settlements().get(settlement)
+                if place is None or place.district != district:
+                    raise HTTPException(404)
+                name = kesinti.settlement_name(settlement, lang)
+                path = kesinti.settlement_path(district, settlement, lang)
+                where, params, col, val = " AND settlement = ?", (settlement,), "settlement", settlement
+            else:
+                name = kesinti.district_name(district, lang)
+                path = kesinti.district_path(district, lang)
+                where, params, col, val = " AND district = ?", (district,), "district", district
+            upcoming = kesinti.view(conn, kesinti.for_range(conn, today, today + timedelta(days=60), where, params), lang)
+            past = kesinti.view(conn, kesinti.for_range(conn, today - timedelta(days=kesinti.HISTORY_DAYS),
+                                                        today - timedelta(days=1), where + " AND day_end < ?",
+                                                        (*params, today.isoformat())), lang)
+            ctx["sections"] = [
+                {"h2": K["upcoming"], "list": upcoming, "empty": K["empty"], "n": len(upcoming)},
+                {"h2": K["past"].format(days=kesinti.HISTORY_DAYS), "list": list(reversed(past)), "empty": K["empty"],
+                 "n": len(past)},
+            ]
+            if not settlement:
+                ctx["settlements"] = [(p.slug, kesinti.settlement_name(p.slug, lang),
+                                       kesinti.settlement_path(district, p.slug, lang))
+                                      for p in kesinti.places.settlements().values() if p.district == district]
+            ctx.update(h1=K["title_place"].format(place=name).replace(" | Gapp.az", ""),
+                       title=K["title_place"].format(place=name),
+                       description=K["desc_place"].format(place=name, days=kesinti.HISTORY_DAYS),
+                       canonical=path,
+                       alternates=_kesinti_alt(lambda c: kesinti.settlement_path(district, settlement, c) if settlement
+                                               else kesinti.district_path(district, c)),
+                       robots="index, follow" if kesinti.has_recent(conn, col, val, now) else "noindex, follow")
+            crumbs.append((kesinti.district_name(district, lang), kesinti.district_path(district, lang)))
+            if settlement:
+                crumbs.append((name, path))
+        else:
+            raise HTTPException(404)
+    items = [i for sec in ctx["sections"] for i in (sec.get("list") or [x for g in sec.get("groups", []) for x in g[2]])]
+    ctx["osm"] = any(i["osm"] for i in items) or bool(ctx["one"] and ctx["one"]["osm"])
+    return render(request, "kesinti.html", lang, crumbs=crumbs, **ctx)
+
+
+@app.get("/az/kesinti", response_class=HTMLResponse)
+def kesinti_az_home(request: Request):
+    return kesinti_page(request, "az", [])
+
+
+@app.get("/az/kesinti/{a}", response_class=HTMLResponse)
+@app.get("/az/kesinti/{a}/{b}", response_class=HTMLResponse)
+@app.get("/az/kesinti/{a}/{b}/{c}", response_class=HTMLResponse)
+def kesinti_az(request: Request, a: str, b: str | None = None, c: str | None = None):
+    return kesinti_page(request, "az", [p for p in (a, b, c) if p])
+
+
+@app.get("/otklyucheniya", response_class=HTMLResponse)
+def kesinti_ru_home(request: Request):
+    return kesinti_page(request, "ru", [])
+
+
+@app.get("/otklyucheniya/{a}", response_class=HTMLResponse)
+@app.get("/otklyucheniya/{a}/{b}", response_class=HTMLResponse)
+@app.get("/otklyucheniya/{a}/{b}/{c}", response_class=HTMLResponse)
+def kesinti_ru(request: Request, a: str, b: str | None = None, c: str | None = None):
+    return kesinti_page(request, "ru", [p for p in (a, b, c) if p])
 
 
 VIDEO_LIMIT = 60
@@ -505,7 +712,34 @@ async def http_error(request: Request, exc: StarletteHTTPException):
         return RedirectResponse(path.rstrip("/") + query, status_code=301)
     if exc.status_code == 410 or (exc.status_code == 404 and LEGACY_URL.match(path) and "/xeber/" not in path):
         return HTMLResponse(GONE_BODY, status_code=410)
+    if exc.status_code == 404:
+        return not_found_page(request)
     return await default_http_exception_handler(request, exc)
+
+
+def not_found_page(request: Request) -> HTMLResponse:
+    """Обычная страница 404 с меню и свежими новостями вместо технического ответа."""
+    path = request.url.path
+    lang = "az" if path == "/az" or path.startswith("/az/") else "ru"
+    try:
+        with db.session() as conn:
+            fresh = conn.execute(
+                "SELECT * FROM stories WHERE lang = ? AND hidden = 0 AND source_count >= ? "
+                "ORDER BY last_at DESC LIMIT 10", (lang, config.INDEX_MIN_SOURCES)).fetchall()
+    except Exception:  # страница ошибки не должна падать из-за базы
+        fresh = []
+    L = config.I18N[lang]
+    response = render(request, "error.html", lang, fresh=fresh, title=f"{L['notfound_h']} | Gapp.az",
+                      description=L["notfound_text"], canonical=path, robots="noindex, follow")
+    response.status_code = 404
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def bad_params(request: Request, exc: RequestValidationError):
+    """Неверный параметр в адресе (?page=abc, ?page=9999) отвечает обычной страницей 404."""
+    return not_found_page(request)
 
 
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
@@ -612,8 +846,90 @@ def info_page(request: Request, lang: str):
     return render(
         request, "info.html", lang, rates=data["rates"], weather=weather, days=days,
         now_text=info.condition((weather or {}).get("symbol", ""), lang), currencies=info.CURRENCIES,
-        title=L["info_title"], description=L["info_desc"], canonical=L["info"],
+        title=L["info_title"], description=L["info_desc"], canonical=L["info"], crumbs=[(L["info_link"], L["info"])],
         alternates={code: config.I18N[code]["info"] for code in config.LANGS},
+    )
+
+
+# --- Короткие новости на английском (/en), пишет gapp/english.py ---
+EN_PAGE_SIZE = 30
+EN_SELECT = ("SELECT e.*, s.lang AS story_lang, s.slug AS story_slug, s.source_count, s.rubric, s.first_at, "
+             "s.image FROM en_news e JOIN stories s ON s.id = e.story_id "
+             "WHERE e.status = 'ok' AND e.hidden = 0 AND s.hidden = 0")
+
+
+def en_path(item) -> str:
+    return f"{config.I18N['en']['story']}{item['slug']}-{item['id']}"
+
+
+def en_date(value: str) -> str:
+    dt = parse_iso(value).astimezone(BAKU)
+    return f"{dt.day} {config.I18N['en']['months'][dt.month - 1]} {dt.year}, {dt:%H:%M}"
+
+
+templates.env.filters["en_date"] = en_date
+templates.env.globals["en_path"] = en_path
+
+
+@app.get("/en", response_class=HTMLResponse)
+def en_home(request: Request, page: int = PAGE):
+    L = config.I18N["en"]
+    with db.session() as conn:
+        rows = conn.execute(f"{EN_SELECT} ORDER BY e.created_at DESC LIMIT ? OFFSET ?",
+                            (EN_PAGE_SIZE + 1, (page - 1) * EN_PAGE_SIZE)).fetchall()
+        if page > 1 and not rows:
+            raise HTTPException(404)
+        views.count(conn, request, section="en")
+    return render(
+        request, "en.html", "en", items=rows[:EN_PAGE_SIZE], page=page, has_next=len(rows) > EN_PAGE_SIZE,
+        title=L["title"] if page == 1 else f"{L['h1']}, page {page} | Gapp.az", description=L["desc"],
+        canonical=paged(L["home"], page),
+        robots="index, follow, max-image-preview:large" if rows else "noindex, follow",
+    )
+
+
+@app.get("/en/news/{slug_id}", response_class=HTMLResponse)
+def en_item(request: Request, slug_id: str):
+    slug, _, raw_id = slug_id.rpartition("-")
+    if not raw_id.isdigit():
+        raise HTTPException(404)
+    with db.session() as conn:
+        item = conn.execute(f"{EN_SELECT} AND e.id = ?", (int(raw_id),)).fetchone()
+        if item is None:
+            raise HTTPException(404)
+        if request.url.path != en_path(item):
+            return RedirectResponse(en_path(item), status_code=301)
+        story = conn.execute("SELECT * FROM stories WHERE id = ?", (item["story_id"],)).fetchone()
+        links = conn.execute(
+            "SELECT a.url, a.title, a.published_at, COALESCE(NULLIF(s.title, ''), s.name) AS source_name "
+            "FROM articles a JOIN sources s ON s.id = a.source_id WHERE a.story_id = ? ORDER BY a.published_at",
+            (story["id"],)).fetchall()
+        more = conn.execute(f"{EN_SELECT} AND e.id != ? ORDER BY e.created_at DESC LIMIT 8", (item["id"],)).fetchall()
+        views.count(conn, request, section="en")
+    return render(
+        request, "en_item.html", "en", item=item, story=story, links=links, more=more,
+        based_on=[a["url"] for a in links][:10], og_image=item["image"] or None,
+        title=f"{item['title']} | Gapp.az", description=meta_description(item["text"]),
+        canonical=en_path(item), crumbs=[(item["title"], en_path(item))]
+    )
+
+
+@app.get("/en/rss.xml")
+def rss_en():
+    with db.session() as conn:
+        rows = conn.execute(f"{EN_SELECT} ORDER BY e.created_at DESC LIMIT 50").fetchall()
+    items = [
+        f"<item><title>{escape(r['title'])}</title><link>{config.SITE_URL}{escape(en_path(r))}</link>"
+        f"<guid>{config.SITE_URL}{escape(en_path(r))}</guid>"
+        f"<pubDate>{format_datetime(parse_iso(r['created_at']))}</pubDate>"
+        f"<description>{escape(r['text'])}</description></item>"
+        for r in rows
+    ]
+    return _xml(
+        '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>'
+        f"<title>Gapp.az: Azerbaijan news in English</title><link>{config.SITE_URL}/en</link>"
+        "<description>Top stories from Azerbaijani media, summarised in English</description><language>en</language>"
+        + "".join(items) + "</channel></rss>"
     )
 
 
@@ -691,6 +1007,13 @@ def sitemap():
         urls.append(f"<url><loc>{config.SITE_URL}{L['trends_path']}</loc></url>")
         urls += [f"<url><loc>{config.SITE_URL}{L['rubric']}{slug}</loc></url>" for slug, _ in L["rubrics"]]
         urls += [f"<url><loc>{config.SITE_URL}{escape(s['path'])}</loc></url>" for s in sources_by_lang[code]]
+    with db.session() as conn:
+        urls += [f"<url><loc>{config.SITE_URL}{escape(path)}</loc>" + (f"<lastmod>{mod}</lastmod>" if mod else "") + "</url>"
+                 for path, mod in kesinti.sitemap_paths(conn)]
+    urls.append(f"<url><loc>{config.SITE_URL}/en</loc></url>")
+    with db.session() as conn:
+        urls += [f"<url><loc>{config.SITE_URL}{escape(en_path(r))}</loc><lastmod>{r['created_at']}</lastmod></url>"
+                 for r in conn.execute(f"{EN_SELECT} ORDER BY e.created_at DESC LIMIT 5000")]
     urls.append(f"<url><loc>{config.SITE_URL}/video</loc></url>")
     urls.append(f"<url><loc>{config.SITE_URL}/video/channels</loc></url>")
     urls += [
@@ -717,6 +1040,16 @@ def news_sitemap():
         f"<news:publication_date>{r['first_at']}</news:publication_date>"
         f"<news:title>{escape(r['title'])}</news:title></news:news></url>"
         for r in rows
+    ]
+    with db.session() as conn:
+        en_rows = conn.execute(f"{EN_SELECT} AND e.created_at >= ? ORDER BY e.created_at DESC LIMIT 200",
+                               (iso_ago(hours=48),)).fetchall()
+    urls += [
+        f"<url><loc>{config.SITE_URL}{escape(en_path(r))}</loc><news:news><news:publication>"
+        f"<news:name>Gapp.az</news:name><news:language>en</news:language></news:publication>"
+        f"<news:publication_date>{r['created_at']}</news:publication_date>"
+        f"<news:title>{escape(r['title'])}</news:title></news:news></url>"
+        for r in en_rows
     ]
     return _xml(
         '<?xml version="1.0" encoding="UTF-8"?>'

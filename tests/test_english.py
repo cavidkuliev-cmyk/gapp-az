@@ -1,0 +1,95 @@
+"""Короткие новости на английском (раздел /en) через Claude API, без настоящих запросов."""
+from datetime import timedelta
+
+import anthropic
+from fastapi.testclient import TestClient
+
+from gapp import config, english
+from test_recap import NOW, add, api_error, conn, fake, story  # noqa: F401  (conn: фикстура)
+
+REPLY = ("HEADLINE: President Aliyev receives Turkish delegation in Baku\n"
+         "TEXT: President Ilham Aliyev met a Turkish government delegation in Baku on Monday. The sides discussed "
+         "transport links and energy projects, and several cooperation documents were signed after the talks.")
+
+
+def three(conn, base="Президент принял делегацию из Турции в Баку"):
+    for n, tail in ((1, ""), (2, " сегодня"), (3, " днём")):
+        add(conn, n, base + tail)
+
+
+def test_big_story_gets_english_item_and_page(conn):
+    three(conn)
+    add(conn, 4, "В Гяндже прошёл фестиваль гранатов")
+    add(conn, 5, "В Гяндже прошёл фестиваль гранатов сегодня")       # 2 издания: в раздел не идёт
+    client = fake(reply=REPLY)
+    assert english.run(conn, NOW, client) == {"en": 1, "en_skipped": 0}
+    call = client.messages.calls[0]
+    assert call["model"] == "claude-haiku-5-5" and "Издание 3" in call["messages"][0]["content"]
+    assert "Already published in English: none" in call["messages"][0]["content"]
+    row = conn.execute("SELECT * FROM en_news").fetchone()
+    assert row["status"] == "ok" and row["slug"] == "president-aliyev-receives-turkish-delegation-in-baku"
+    assert english.run(conn, NOW, client) == {"en": 0, "en_skipped": 0}   # второй раз не платим
+
+    from gapp.web import app, en_path, story_path
+    web = TestClient(app)
+    home = web.get("/en").text
+    assert "Azerbaijan news in English" in home and "President Aliyev receives" in home and '<html lang="en">' in home
+    page = web.get(en_path(row))
+    assert page.status_code == 200 and "Ilham Aliyev met" in page.text and "NewsArticle" in page.text
+    assert story_path(story(conn, "делегацию")) in page.text and "https://s1.az/" in page.text
+    assert web.get(f"/en/news/wrong-slug-{row['id']}", follow_redirects=False).status_code == 301
+    assert web.get("/en/news/nothing-999").status_code == 404
+    # Обратная ссылка со страницы сюжета, RSS и карты сайта.
+    assert "In English:" in web.get(story_path(story(conn, "делегацию"))).text
+    assert "President Aliyev receives" in web.get("/en/rss.xml").text
+    assert en_path(row) in web.get("/sitemap.xml").text
+    assert "<news:language>en</news:language>" in web.get("/news-sitemap.xml").text
+    # EN в переключателе языков на обычных страницах.
+    assert 'href="/en"' in web.get("/").text
+    # Скрытый в админке сюжет пропадает и из английского раздела.
+    conn.execute("UPDATE stories SET hidden = 1")
+    conn.commit()
+    assert web.get(en_path(row)).status_code == 404
+
+
+def test_duplicate_and_skip_are_recorded_not_shown(conn):
+    three(conn)
+    three(conn, "Prezident Türkiyə nümayəndə heyətini Bakıda qəbul edib")
+    assert english.run(conn, NOW, fake(reply="DUPLICATE")) == {"en": 0, "en_skipped": 2}
+    assert {r["status"] for r in conn.execute("SELECT status FROM en_news")} == {"dup"}
+    from gapp.web import app
+    assert "first English summaries" in TestClient(app).get("/en").text
+
+
+def test_known_titles_are_sent_for_dedup(conn):
+    three(conn)
+    english.run(conn, NOW, fake(reply=REPLY))
+    three(conn, "Prezident Türkiyə nümayəndə heyətini Bakıda qəbul edib")
+    client = fake(reply="DUPLICATE")
+    english.run(conn, NOW, client)
+    assert "- President Aliyev receives Turkish delegation in Baku" in client.messages.calls[0]["messages"][0]["content"]
+
+
+def test_parse_rejects_bad_answers():
+    assert english.parse("SKIP")[0] == "skip"
+    assert english.parse("**DUPLICATE**")[0] == "dup"
+    assert english.parse("HEADLINE: Президент\nTEXT: " + "Текст по-русски. " * 10)[0] == "failed"
+    assert english.parse("Some text without fields")[0] == "failed"
+    status, title, text = english.parse("**HEADLINE:** Baku hosts forum\n**TEXT:** " + "Words here. " * 15)
+    assert status == "ok" and title == "Baku hosts forum" and "*" not in text
+
+
+def test_off_without_key_daily_cap_and_api_errors(conn, monkeypatch):
+    for t in ("Землетрясение в Шамахы", "Футбольный клуб Карабах выиграл", "В Гяндже открыли новый мост"):
+        three(conn, t + " утром")
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
+    client = fake(reply=REPLY)
+    assert english.run(conn, NOW, client) == {"en": 0, "en_skipped": 0} and not client.messages.calls
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "sk-test")
+    assert english.run(conn, NOW, fake(error=api_error(anthropic.InternalServerError, 529))) == {"en": 0, "en_skipped": 0}
+    assert conn.execute("SELECT COUNT(*) FROM en_news").fetchone()[0] == 0   # попробуем снова
+    monkeypatch.setattr(config, "EN_DAILY_LIMIT", 2)
+    assert english.run(conn, NOW, client)["en"] == 2
+    assert english.run(conn, NOW, client)["en"] == 0
+    monkeypatch.setattr(config, "EN_WINDOW_HOURS", 48)
+    assert english.run(conn, NOW + timedelta(hours=25), client)["en"] == 1

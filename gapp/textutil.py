@@ -220,14 +220,50 @@ def _is_tail_word(text: str) -> bool:
     return len(words) <= 3 and not text.endswith(_END_PUNCT) and not any(ch.isdigit() for ch in text)
 
 
+_LEADING_URL = re.compile(r"^(?:https?://\S+\s+)+(?=\S)")
+
+
+def _strip_title_prefix(para: str, title: str) -> str:
+    """«Заголовок - ФОТО 12 декабря в Майами…» в одном абзаце: заголовок отрезаем, если дальше есть текст."""
+    words, head = para.split(), title.split()
+    if not head or len(words) <= len(head) + 5:
+        return para
+    if _norm(" ".join(words[:len(head)])).strip(" .") != _norm(title).strip(" ."):
+        return para
+    return " ".join(words[len(head):])
+
+
+def _letters(text: str) -> str:
+    return re.sub(r"[^\w]+", "", _norm(text))
+
+
+def missing_lead(summary: str, paragraphs: list[str], title: str = "") -> str:
+    """Анонс из ленты, которого нет в тексте статьи, или пустая строка.
+
+    Многие сайты (Haqqin.az и др.) ставят жирный лид отдельно от абзацев статьи, и он не попадает
+    в сохранённый текст. Анонс из ленты обычно и есть этот лид: возвращаем его, если он целый
+    (не обрезан многоточием), не повторяет заголовок и его начала нет в тексте.
+    """
+    summary = " ".join((summary or "").split())
+    if len(summary) < 60 or summary.endswith(("…", "...")) or is_junk_paragraph(summary):
+        return ""
+    head = _letters(summary)[:60]
+    if not head or head == _letters(title)[:60]:
+        return ""
+    return "" if head in _letters(" ".join(paragraphs[:3])) else summary
+
+
 def clean_paragraphs(paragraphs: list[str], title: str = "") -> list[str]:
     """Абзацы статьи без лишнего: подписей, рекламы, ссылок на соцсети, повторов и заголовка."""
     result: list[str] = []
     skip_next = False
     for para in paragraphs:
-        para = para.strip()
+        # Адрес статьи, приклеенный к началу абзаца (так бывает в лентах с полным текстом).
+        para = _LEADING_URL.sub("", para.strip())
         if not para:
             continue
+        if not result and title:
+            para = _strip_title_prefix(para, title)
         if skip_next:  # имя после отдельной строки «Автор»
             skip_next = False
             if _is_tail_word(para):

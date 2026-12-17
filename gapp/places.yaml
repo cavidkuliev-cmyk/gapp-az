@@ -1,0 +1,84 @@
+# Справочник Баку для раздела отключений: районы и посёлки.
+# names: как место пишут в заметках (az и ru), без окончаний. Сравнение идёт без учёта
+# регистра и азербайджанских букв (ə=e, ı=i, ş=s, ç=c, ğ=g, ö=o, ü=u), поэтому можно писать как удобно.
+# strict: true — имя совпадает с улицей, человеком или обычным словом (Nizami, Qala, Binə),
+# такое место засчитывается только рядом со словами «rayon», «RETSİ», «qəsəbə», «район», «посёлок»
+# или в форме «Xətaidə», «Nizamidə».
+# Привязку посёлков к районам стоит сверить; исправлять можно прямо здесь.
+
+districts:
+  - {slug: binaqadi, az: Binəqədi, ru: Бинагадинский, names: [Binəqədi, Бинагади]}
+  - {slug: qaradag, az: Qaradağ, ru: Гарадагский, names: [Qaradağ, Гарадаг, Карадаг]}
+  - {slug: xatai, az: Xətai, ru: Хатаинский, names: [Xətai, Хатаинск, Хатаи], strict: true}
+  - {slug: xazar, az: Xəzər, ru: Хазарский, names: [Xəzər, Хазарск], strict: true}
+  - {slug: narimanov, az: Nərimanov, ru: Наримановский, names: [Nərimanov, Наримановск], strict: true}
+  - {slug: nasimi, az: Nəsimi, ru: Насиминский, names: [Nəsimi, Насиминск, Насими], strict: true}
+  - {slug: nizami, az: Nizami, ru: Низаминский, names: [Nizami, Низаминск], strict: true}
+  - {slug: pirallahi, az: Pirallahı, ru: Пираллахинский, names: [Pirallahı, Пираллахи]}
+  - {slug: sabuncu, az: Sabunçu, ru: Сабунчинский, names: [Sabunçu, Сабунчинск, Сабунчи]}
+  - {slug: sabail, az: Səbail, ru: Сабаильский, names: [Səbail, Сабаил]}
+  - {slug: suraxani, az: Suraxanı, ru: Сураханский, names: [Suraxanı, Сураханск, Сураханы]}
+  - {slug: yasamal, az: Yasamal, ru: Ясамальский, names: [Yasamal, Ясамал]}
+
+settlements:
+  # Binəqədi
+  - {slug: bilacari, district: binaqadi, az: Biləcəri, ru: Биладжары, names: [Biləcəri, Биладжар]}
+  - {slug: xocasan, district: binaqadi, az: Xocəsən, ru: Ходжасан, names: [Xocəsən, Ходжасан]}
+  - {slug: sulutapa, district: binaqadi, az: Sulutəpə, ru: Сулутепе, names: [Sulutəpə, Сулутеп]}
+  - {slug: rasulzada, district: binaqadi, az: Rəsulzadə, ru: Расулзаде, names: [Rəsulzadə, Расулзаде], strict: true}
+  - {slug: 28-may, district: binaqadi, az: 28 May, ru: 28 Мая, names: [28 May, 28 Мая], strict: true}
+  # Qaradağ
+  - {slug: lokbatan, district: qaradag, az: Lökbatan, ru: Локбатан, names: [Lökbatan, Локбатан]}
+  - {slug: alat, district: qaradag, az: Ələt, ru: Алят, names: [Ələt, Алят]}
+  - {slug: qizildas, district: qaradag, az: Qızıldaş, ru: Гызылдаш, names: [Qızıldaş, Гызылдаш, Кызылдаш]}
+  - {slug: musfiqabad, district: qaradag, az: Müşfiqabad, ru: Мушфигабад, names: [Müşfiqabad, Мушфигабад]}
+  - {slug: puta, district: qaradag, az: Puta, ru: Пута, names: [Puta, Пута], strict: true}
+  - {slug: qobustan, district: qaradag, az: Qobustan, ru: Гобустан, names: [Qobustan, Гобустан], strict: true}
+  - {slug: sahil, district: qaradag, az: Sahil, ru: Сахил, names: [Sahil, Сахил], strict: true}
+  - {slug: sangacal, district: qaradag, az: Səngəçal, ru: Сангачал, names: [Səngəçal, Сангачал]}
+  - {slug: subani, district: qaradag, az: Şubanı, ru: Шубаны, names: [Şubanı, Шубаны]}
+  - {slug: umid, district: qaradag, az: Ümid, ru: Умид, names: [Ümid, Умид], strict: true}
+  - {slug: korgoz, district: qaradag, az: Korgöz, ru: Коргёз, names: [Korgöz, Коргез]}
+  # Xətai
+  - {slug: ahmadli, district: xatai, az: Əhmədli, ru: Ахмедлы, names: [Əhmədli, Ахмедлы]}
+  - {slug: hazi-aslanov, district: xatai, az: Həzi Aslanov, ru: Ази Асланов, names: [Həzi Aslanov qəsəbə, посёлок Ази Асланов, поселок Ази Асланов]}
+  # Xəzər
+  - {slug: mardakan, district: xazar, az: Mərdəkan, ru: Мардакан, names: [Mərdəkan, Мардакан]}
+  - {slug: sagan, district: xazar, az: Şağan, ru: Шаган, names: [Şağan, Шаган]}
+  - {slug: suvalan, district: xazar, az: Şüvəlan, ru: Шувелян, names: [Şüvəlan, Шувелян, Шувелан]}
+  - {slug: qala, district: xazar, az: Qala, ru: Гала, names: [Qala, Гала], strict: true}
+  - {slug: buzovna, district: xazar, az: Buzovna, ru: Бузовна, names: [Buzovna, Бузовн]}
+  - {slug: bina, district: xazar, az: Binə, ru: Бина, names: [Binə, Бина], strict: true}
+  - {slug: turkan, district: xazar, az: Türkan, ru: Тюркян, names: [Türkan, Тюркян, Тюркан]}
+  - {slug: zira, district: xazar, az: Zirə, ru: Зиря, names: [Zirə, Зиря], strict: true}
+  - {slug: dubandi, district: xazar, az: Dübəndi, ru: Дюбенди, names: [Dübəndi, Дюбенди]}
+  # Nizami
+  - {slug: kesla, district: nizami, az: Keşlə, ru: Кешля, names: [Keşlə, Кешля]}
+  - {slug: 8-km, district: nizami, az: 8-ci kilometr, ru: 8-й километр, names: [8-ci kilometr, 8-ci km, 8-й километр, 8-м километре]}
+  # Pirallahı
+  - {slug: gurgan, district: pirallahi, az: Gürgən, ru: Гюргян, names: [Gürgən, Гюргян]}
+  # Sabunçu
+  - {slug: bakixanov, district: sabuncu, az: Bakıxanov, ru: Бакиханов, names: [Bakıxanov, Бакиханов], strict: true}
+  - {slug: balaxani, district: sabuncu, az: Balaxanı, ru: Балаханы, names: [Balaxanı, Балахан]}
+  - {slug: bilgah, district: sabuncu, az: Bilgəh, ru: Бильгя, names: [Bilgəh, Бильгя, Бильга]}
+  - {slug: kurdaxani, district: sabuncu, az: Kürdəxanı, ru: Кюрдаханы, names: [Kürdəxanı, Кюрдахан]}
+  - {slug: mastaga, district: sabuncu, az: Maştağa, ru: Маштага, names: [Maştağa, Маштаг]}
+  - {slug: nardaran, district: sabuncu, az: Nardaran, ru: Нардаран, names: [Nardaran, Нардаран]}
+  - {slug: pirsagi, district: sabuncu, az: Pirşağı, ru: Пиршаги, names: [Pirşağı, Пиршаг]}
+  - {slug: ramana, district: sabuncu, az: Ramana, ru: Рамана, names: [Ramana, Раман]}
+  - {slug: zabrat, district: sabuncu, az: Zabrat, ru: Забрат, names: [Zabrat, Забрат]}
+  - {slug: mammadli, district: sabuncu, az: Məmmədli, ru: Мамедли, names: [Məmmədli, Мамедли]}
+  # Səbail
+  - {slug: badamdar, district: sabail, az: Badamdar, ru: Бадамдар, names: [Badamdar, Бадамдар]}
+  - {slug: bayil, district: sabail, az: Bayıl, ru: Баилов, names: [Bayıl, Баилов]}
+  - {slug: sixov, district: sabail, az: Şıxov, ru: Шихово, names: [Şıxov, Шихов, Шыхов]}
+  - {slug: bibiheybat, district: sabail, az: Bibiheybət, ru: Биби-Эйбат, names: [Bibiheybət, Bibi-Heybət, Биби-Эйбат, Бибиэйбат]}
+  # Suraxanı
+  - {slug: hovsan, district: suraxani, az: Hövsan, ru: Говсан, names: [Hövsan, Говсан]}
+  - {slug: zig, district: suraxani, az: Zığ, ru: Зых, names: [Zığ, Зых]}
+  - {slug: amircan, district: suraxani, az: Əmircan, ru: Амирджан, names: [Əmircan, Амирджан]}
+  - {slug: qaracuxur, district: suraxani, az: Qaraçuxur, ru: Гарачухур, names: [Qaraçuxur, Гарачухур, Карачухур]}
+  - {slug: bulbula, district: suraxani, az: Bülbülə, ru: Бюльбюля, names: [Bülbülə, Бюльбюл]}
+  - {slug: gunasli, district: suraxani, az: Günəşli, ru: Гюнешли, names: [Günəşli, Гюнешли], strict: true}
+  - {slug: dada-qorqud, district: suraxani, az: Dədə Qorqud, ru: Деде Горгуд, names: [Dədə Qorqud qəsəbə, посёлок Деде Горгуд, поселок Деде Горгуд]}
+  - {slug: yeni-suraxani, district: suraxani, az: Yeni Suraxanı, ru: Новые Сураханы, names: [Yeni Suraxanı, Новые Сураханы]}

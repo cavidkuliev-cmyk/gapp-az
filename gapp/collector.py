@@ -13,7 +13,7 @@ import feedparser
 import httpx
 import yaml
 
-from . import config, db, digest, facebook, info, instagram, scrape, telegram, trends, videos
+from . import config, db, digest, english, facebook, info, instagram, outages, recap, scrape, streets, telegram, trends, videos
 from .textutil import (
     LANGS,
     canonical_url,
@@ -504,6 +504,12 @@ def collect_once(conn: sqlite3.Connection, client: httpx.Client | None = None) -
         if config.FETCH_BODIES:
             stats.update(fill_bodies(conn, client, robots, now_utc()))
         try:
+            stats.update(outages.run(conn, now_utc()))
+            if config.OUTAGES_ON:
+                stats.update(streets.background(conn, now_utc()))
+        except Exception:  # сбой раздела отключений не должен мешать сбору новостей
+            log.exception("разбор отключений упал")
+        try:
             stats.update(videos.collect_videos(conn, client, now_utc()))
         except Exception:  # сбой раздела «Видео» не должен мешать сбору новостей
             log.exception("сбор видео упал")
@@ -532,6 +538,14 @@ def collect_once(conn: sqlite3.Connection, client: httpx.Client | None = None) -
             stats.update(digest.run(conn, client, now_utc()))
         except Exception:  # сбой дайджеста не должен мешать сбору новостей
             log.exception("дайджест дня упал")
+        try:
+            stats.update(recap.run(conn, now_utc()))
+        except Exception:  # сбой пересказов не должен мешать сбору новостей
+            log.exception("пересказы сюжетов упали")
+        try:
+            stats.update(english.run(conn, now_utc()))
+        except Exception:  # сбой английского раздела не должен мешать сбору новостей
+            log.exception("английские новости упали")
     finally:
         if own_client:
             client.close()
