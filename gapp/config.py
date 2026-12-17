@@ -64,6 +64,23 @@ FACEBOOK_DIGEST_HOURS = int(os.environ.get("GAPP_FACEBOOK_DIGEST_HOURS", "2"))
 FACEBOOK_DIGEST_SIZE = int(os.environ.get("GAPP_FACEBOOK_DIGEST_SIZE", "5"))
 FACEBOOK_DIGEST_MIN_SOURCES = int(os.environ.get("GAPP_FACEBOOK_DIGEST_MIN_SOURCES", "2"))
 FACEBOOK_API_VERSION = os.environ.get("GAPP_FACEBOOK_API_VERSION", "v26.0")
+# Instagram (профессиональный аккаунт, привязанный к странице Facebook): несколько раз в день карусель
+# из карточек с заголовками главных историй. Без GAPP_INSTAGRAM_ID ничего не происходит. Токен по умолчанию
+# тот же, что у Facebook (токен страницы с правами instagram_basic и instagram_content_publish).
+INSTAGRAM_ID = os.environ.get("GAPP_INSTAGRAM_ID", "").strip()
+INSTAGRAM_TOKEN = os.environ.get("GAPP_INSTAGRAM_TOKEN", "") or FACEBOOK_TOKEN
+INSTAGRAM_LANG = os.environ.get("GAPP_INSTAGRAM_LANG", "ru")
+# Часы выпуска по Баку через запятую. Выпуск идёт в течение двух часов после назначенного времени.
+INSTAGRAM_HOURS = sorted({int(h) for h in os.environ.get("GAPP_INSTAGRAM_HOURS", "9,14,20").split(",") if h.strip()})
+# stories (по умолчанию): обложка и карточки отдельными историями; feed: одна карусель в ленте.
+INSTAGRAM_MODE = os.environ.get("GAPP_INSTAGRAM_MODE", "stories")
+INSTAGRAM_SIZE = int(os.environ.get("GAPP_INSTAGRAM_SIZE", "5"))
+INSTAGRAM_MIN_SOURCES = int(os.environ.get("GAPP_INSTAGRAM_MIN_SOURCES", "2"))
+INSTAGRAM_WINDOW_HOURS = int(os.environ.get("GAPP_INSTAGRAM_WINDOW_HOURS", "8"))
+INSTAGRAM_API_VERSION = os.environ.get("GAPP_INSTAGRAM_API_VERSION", FACEBOOK_API_VERSION)
+# Картинки карточек лежат рядом с базой (общий том web и collector) и отдаются сайтом по адресу /ig/<имя>.jpg:
+# Instagram забирает картинку сам по публичной ссылке.
+INSTAGRAM_DIR = Path(os.environ.get("GAPP_INSTAGRAM_DIR", DB_PATH.parent / "ig"))
 # Тренд-радар «О чём пишут сейчас»: сравниваем последние часы с предыдущим периодом.
 TREND_WINDOW_HOURS = int(os.environ.get("GAPP_TREND_WINDOW_HOURS", "6"))
 TREND_BASE_HOURS = int(os.environ.get("GAPP_TREND_BASE_HOURS", "48"))
