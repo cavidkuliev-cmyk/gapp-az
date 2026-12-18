@@ -854,8 +854,10 @@ def info_page(request: Request, lang: str):
 # --- Короткие новости на английском (/en), пишет gapp/english.py ---
 EN_PAGE_SIZE = 30
 EN_SELECT = ("SELECT e.*, s.lang AS story_lang, s.slug AS story_slug, s.source_count, s.rubric, s.first_at, "
-             "s.image FROM en_news e JOIN stories s ON s.id = e.story_id "
+             "s.image, s.main_source FROM en_news e JOIN stories s ON s.id = e.story_id "
              "WHERE e.status = 'ok' AND e.hidden = 0 AND s.hidden = 0")
+EN_SECTION_BY_RUBRIC = {rubric: (slug, name) for slug, name, rubrics in config.EN_SECTIONS for rubric in rubrics}
+EN_SECTION_BY_NAME = {name: (slug, name) for slug, name, _ in config.EN_SECTIONS}
 
 
 def en_path(item) -> str:
@@ -867,33 +869,77 @@ def en_date(value: str) -> str:
     return f"{dt.day} {config.I18N['en']['months'][dt.month - 1]} {dt.year}, {dt:%H:%M}"
 
 
-def en_section(item) -> str:
-    """Раздел английской новости: от модели, у старых по рубрике сюжета; «Other» не показываем."""
+def en_short(value: str) -> str:
+    """Как short_time, но дата по-английски: «17 Dec»."""
+    dt = parse_iso(value).astimezone(BAKU)
+    if dt.date() == datetime.now(BAKU).date():
+        return dt.strftime("%H:%M")
+    return f"{dt.day} {config.I18N['en']['months'][dt.month - 1][:3]}"
+
+
+def en_section_of(item) -> tuple[str, str] | None:
+    """(адрес, название) раздела: от модели, у старых новостей по рубрике сюжета; иначе None."""
     if item["section"]:
-        return item["section"]
-    return "" if item["rubric"] == "raznoe" else config.EN_RUBRICS.get(item["rubric"], "")
+        return EN_SECTION_BY_NAME.get(item["section"])
+    return EN_SECTION_BY_RUBRIC.get(item["rubric"])
+
+
+def en_section(item) -> str:
+    found = en_section_of(item)
+    return found[1] if found else ""
 
 
 templates.env.filters["en_date"] = en_date
-templates.env.globals["en_path"] = en_path
-templates.env.globals["en_section"] = en_section
+templates.env.filters["en_short"] = en_short
+templates.env.globals.update(en_path=en_path, en_section=en_section, en_section_of=en_section_of)
+
+
+def en_where(slug: str | None) -> tuple[str, list]:
+    if not slug:
+        return "", []
+    name, rubrics = next((name, rubrics) for s, name, rubrics in config.EN_SECTIONS if s == slug)
+    marks = ", ".join("?" * len(rubrics))
+    return f" AND (e.section = ? OR (e.section = '' AND s.rubric IN ({marks})))", [name, *rubrics]
+
+
+def en_list_page(request: Request, page: int, slug: str | None = None):
+    L = config.I18N["en"]
+    sections = dict(L["rubrics"])
+    if slug is not None and slug not in sections:
+        raise HTTPException(404)
+    where, params = en_where(slug)
+    with db.session() as conn:
+        rows = conn.execute(f"{EN_SELECT}{where} ORDER BY e.created_at DESC LIMIT ? OFFSET ?",
+                            (*params, EN_PAGE_SIZE + 1, (page - 1) * EN_PAGE_SIZE)).fetchall()
+        if page > 1 and not rows:
+            raise HTTPException(404)
+        top = conn.execute(f"{EN_SELECT}{where} AND e.created_at >= ? ORDER BY s.source_count DESC, e.created_at DESC "
+                           "LIMIT 8", (*params, iso_ago(hours=24))).fetchall() if page == 1 else []
+        views.count(conn, request, section="en")
+    base_path = L["home"] if slug is None else L["rubric"] + slug
+    if slug is None:
+        title = L["title"] if page == 1 else f"{L['h1']}, page {page} | Gapp.az"
+        heading, description, crumbs = L["h1"], L["desc"], None
+    else:
+        name = sections[slug]
+        title = L["section_title"].format(name=name) if page == 1 else f"{name}, page {page} | Gapp.az"
+        heading, description, crumbs = name, L["section_desc"].format(name=name), [(name, base_path)]
+    return render(
+        request, "en.html", "en", items=rows[:EN_PAGE_SIZE], top=top, page=page, has_next=len(rows) > EN_PAGE_SIZE,
+        base_path=base_path, heading=heading, active_rubric=slug, title=title, description=description,
+        canonical=paged(base_path, page), crumbs=crumbs,
+        robots="index, follow, max-image-preview:large" if rows else "noindex, follow",
+    )
 
 
 @app.get("/en", response_class=HTMLResponse)
 def en_home(request: Request, page: int = PAGE):
-    L = config.I18N["en"]
-    with db.session() as conn:
-        rows = conn.execute(f"{EN_SELECT} ORDER BY e.created_at DESC LIMIT ? OFFSET ?",
-                            (EN_PAGE_SIZE + 1, (page - 1) * EN_PAGE_SIZE)).fetchall()
-        if page > 1 and not rows:
-            raise HTTPException(404)
-        views.count(conn, request, section="en")
-    return render(
-        request, "en.html", "en", items=rows[:EN_PAGE_SIZE], page=page, has_next=len(rows) > EN_PAGE_SIZE,
-        title=L["title"] if page == 1 else f"{L['h1']}, page {page} | Gapp.az", description=L["desc"],
-        canonical=paged(L["home"], page),
-        robots="index, follow, max-image-preview:large" if rows else "noindex, follow",
-    )
+    return en_list_page(request, page)
+
+
+@app.get("/en/section/{slug}", response_class=HTMLResponse)
+def en_section_page(request: Request, slug: str, page: int = PAGE):
+    return en_list_page(request, page, slug)
 
 
 @app.get("/en/news/{slug_id}", response_class=HTMLResponse)
@@ -912,13 +958,21 @@ def en_item(request: Request, slug_id: str):
             "SELECT a.url, a.title, a.published_at, COALESCE(NULLIF(s.title, ''), s.name) AS source_name "
             "FROM articles a JOIN sources s ON s.id = a.source_id WHERE a.story_id = ? ORDER BY a.published_at",
             (story["id"],)).fetchall()
-        more = conn.execute(f"{EN_SELECT} AND e.id != ? ORDER BY e.created_at DESC LIMIT 8", (item["id"],)).fetchall()
+        section = en_section_of(item)
+        where, params = en_where(section[0] if section else None)
+        more = conn.execute(f"{EN_SELECT}{where} AND e.id != ? ORDER BY e.created_at DESC LIMIT 8",
+                            (*params, item["id"])).fetchall()
+        more_label = config.I18N["en"]["section_more"].format(name=section[1]) if section else ""
+        if not more:   # в разделе больше ничего: просто последние
+            more = conn.execute(f"{EN_SELECT} AND e.id != ? ORDER BY e.created_at DESC LIMIT 8", (item["id"],)).fetchall()
+            more_label = ""
         views.count(conn, request, section="en")
+    crumbs = [(section[1], config.I18N["en"]["rubric"] + section[0])] if section else []
     return render(
-        request, "en_item.html", "en", item=item, story=story, links=links, more=more,
-        based_on=[a["url"] for a in links][:10], og_image=item["image"] or None,
+        request, "en_item.html", "en", item=item, story=story, links=links, more=more, more_label=more_label, section=section,
+        based_on=[a["url"] for a in links][:10], og_image=item["image"] or None, active_rubric=section and section[0],
         title=f"{item['title']} | Gapp.az", description=meta_description(item["text"]),
-        canonical=en_path(item), crumbs=[(item["title"], en_path(item))]
+        canonical=en_path(item), crumbs=[*crumbs, (item["title"], en_path(item))]
     )
 
 
@@ -1025,6 +1079,8 @@ def sitemap():
                  for path, mod in kesinti.sitemap_paths(conn)]
     urls.append(f"<url><loc>{config.SITE_URL}/en</loc></url>")
     urls.append(f"<url><loc>{config.SITE_URL}/en/about</loc></url>")
+    urls += [f"<url><loc>{config.SITE_URL}{config.I18N['en']['rubric']}{slug}</loc></url>"
+             for slug, _, _ in config.EN_SECTIONS]
     with db.session() as conn:
         urls += [f"<url><loc>{config.SITE_URL}{escape(en_path(r))}</loc><lastmod>{r['created_at']}</lastmod></url>"
                  for r in conn.execute(f"{EN_SELECT} ORDER BY e.created_at DESC LIMIT 5000")]

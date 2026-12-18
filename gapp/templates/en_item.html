@@ -1,21 +1,26 @@
 {% extends "base.html" %}
 {% block head %}<meta property="og:type" content="article">
-<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "NewsArticle", "headline": item.title, "description": item.text, "author": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/en"}, "datePublished": item.created_at | baku_iso, "inLanguage": "en", "articleSection": en_section(item) or none, "mainEntityOfPage": site_url ~ canonical, "publisher": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/", "logo": {"@type": "ImageObject", "url": site_url ~ "/static/icon-512.png"}}, "image": [item.image or (site_url ~ "/static/og-default.png")], "isBasedOn": based_on} | tojson }}</script>{% endblock %}
+<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "NewsArticle", "headline": item.title, "description": item.text, "author": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/en"}, "datePublished": item.created_at | baku_iso, "inLanguage": "en", "articleSection": section[1] if section else none, "mainEntityOfPage": site_url ~ canonical, "publisher": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/", "logo": {"@type": "ImageObject", "url": site_url ~ "/static/icon-512.png"}}, "image": [item.image or (site_url ~ "/static/og-default.png")], "isBasedOn": based_on} | tojson }}</script>{% endblock %}
 {% block content %}
+{% set share_title = item.title %}
 <main class="cols">
 <article class="story">
-<nav class="muted" aria-label="{{ L.crumbs }}"><a href="{{ L.home }}">{{ L.h1 }}</a>{% if en_section(item) %} / {{ en_section(item) }}{% endif %}</nav>
+<nav class="muted" aria-label="{{ L.crumbs }}"><a href="{{ L.home }}">{{ L.main }}</a>{% if section %} / <a href="{{ L.rubric }}{{ section[0] }}">{{ section[1] }}</a>{% endif %}</nav>
 <h1>{{ item.title }}</h1>
 <p class="muted" style="margin:0"><time datetime="{{ item.created_at | baku_iso }}">{{ item.created_at | en_date }}</time> · {{ L.outlets.format(n=item.source_count) }}</p>
-<section class="recap"><p>{{ item.text }}</p></section>
-<p><a class="more" href="{{ story_path(story) }}" lang="{{ story.lang }}">{{ L.full_story.format(lang=L.original_lang[story.lang]) }} →</a></p>
+{% include "_share.html" %}
+<section class="full"><p>{{ item.text }}</p></section>
+{% if item.image %}<img src="{{ item.image }}" alt="{{ item.title }}" width="720" height="405" fetchpriority="high" referrerpolicy="no-referrer">
+<p class="muted" style="margin:0">{{ L.photo }}: {{ item.main_source }}</p>{% endif %}
+<p class="srcbox muted">{{ L.note }}</p>
 <h2 style="font-size:17px;margin:20px 0 8px">{{ L.sources }} ({{ L.original_lang[story.lang] }})</h2>
 {% for a in links %}<div class="src" lang="{{ story.lang }}"><b>{{ a.source_name }}</b><a href="{{ a.url }}" rel="noopener">{{ a.title }}</a></div>
 {% endfor %}
-<p class="muted srcbox">{{ L.note }}</p>
+<p style="margin:16px 0 0"><a class="more" href="{{ story_path(story) }}" lang="{{ story.lang }}">{{ L.full_story.format(lang=L.original_lang[story.lang]) }} →</a></p>
+{% include "_share.html" %}
 </article>
-{% if more %}<aside class="side">
-<span class="tag gray">{{ L.latest }}</span>
+{% if more %}<aside class="side" aria-label="{{ L.latest }}">
+<h2 style="margin:0 0 8px;font-size:15px;text-transform:uppercase">{{ more_label or L.latest }}</h2>
 <ul>{% for m in more %}<li><a href="{{ en_path(m) }}">{{ m.title }}</a></li>{% endfor %}</ul>
 <a class="more" href="{{ L.home }}">{{ L.h1 }} →</a>
 </aside>{% endif %}

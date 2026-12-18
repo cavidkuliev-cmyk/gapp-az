@@ -300,9 +300,21 @@ EN_RUBRICS = {
     "kultura": "Culture", "nauka": "Science & tech", "sport": "Sport", "internet": "Internet", "avto": "Auto",
     "raznoe": "Other",
 }
+# Разделы английской версии: адрес, название (его же выбирает модель в gapp/english.py) и рубрики
+# сюжетов, по которым раздел определяется у старых новостей без раздела от модели.
+EN_SECTIONS = [
+    ("politics", "Politics", ("politika",)),
+    ("economy", "Economy", ("ekonomika",)),
+    ("society", "Society", ("obshestvo",)),
+    ("incidents", "Incidents", ("proisshestviya",)),
+    ("sport", "Sport", ("sport",)),
+    ("culture", "Culture", ("kultura",)),
+    ("tech", "Science & tech", ("nauka", "internet")),
+]
 I18N["en"] = {
     "html_lang": "en", "locale": "en_US", "home": "/en", "rss": "/en/rss.xml", "story": "/en/news/",
-    "rubrics": [], "rubric_names": EN_RUBRICS, "logo_label": "Gapp.az English, home", "nav_label": "Sections",
+    "rubrics": [(slug, name) for slug, name, _ in EN_SECTIONS], "rubric": "/en/section/",
+    "rubric_names": EN_RUBRICS, "logo_label": "Gapp.az English, home", "nav_label": "Sections",
     "main": "Home", "crumbs": "Navigation", "months": ["January", "February", "March", "April", "May", "June", "July",
                                                       "August", "September", "October", "November", "December"],
     "title": "Azerbaijan news in English: top stories in brief | Gapp.az",
@@ -318,6 +330,11 @@ I18N["en"] = {
     "empty": "The first English summaries will appear shortly.", "latest": "Latest in English",
     "foot": "Gapp.az collects news from Azerbaijani media and links to the original sources",
     "outlets": "{n} outlets", "baku": "Baku",
+    "top": "Top stories", "top_note": "Stories most covered by Azerbaijani media in the last 24 hours",
+    "all": "Latest news", "sections": "Sections", "photo": "Photo", "read_more": "Read more",
+    "share": "Share", "share_label": "Share this story", "section_more": "More in {name}",
+    "section_title": "{name}: Azerbaijan news in English | Gapp.az",
+    "section_desc": "{name} news from Azerbaijan in English: short summaries of stories covered by Azerbaijani media.",
     "about": "/en/about", "about_link": "About Gapp.az", "about_title": "About Gapp.az | Gapp.az",
     "about_desc": "Gapp.az collects news from Azerbaijani media. How stories are selected and how to contact us.",
 }

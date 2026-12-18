@@ -31,7 +31,7 @@ log = logging.getLogger("gapp.english")
 MAX_ARTICLES = 5
 TEXT_LIMIT = 800
 KNOWN_LIMIT = 60          # сколько последних английских заголовков показываем модели для поиска повторов
-SECTIONS = ("Politics", "Economy", "Society", "Incidents", "Sport", "Culture", "Science & tech")
+SECTIONS = tuple(name for _, name, _ in config.EN_SECTIONS)
 
 SYSTEM = (
     "You are an editor at Gapp.az, an aggregator of Azerbaijani news. Your readers are foreigners: diplomats, "

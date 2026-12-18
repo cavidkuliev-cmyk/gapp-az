@@ -122,13 +122,25 @@ def test_section_shown_other_hidden_about_and_weather_label(conn, monkeypatch):
     from gapp import web
     client = TestClient(web.app)
     home = client.get("/en").text
-    assert "· Politics ·" in home and "Other" not in home
+    assert "Politics · 3 outlets" in home and "Other" not in home
+    assert 'href="/en/section/politics"' in home and 'href="/en/section/economy"' in home   # разделы в меню
+    politics = client.get("/en/section/politics").text
+    assert "President Aliyev receives" in politics and "Ganja festival" not in politics and 'class="on"' in politics
+    assert "Ganja festival" not in client.get("/en/section/economy").text
+    assert client.get("/en/section/nothing").status_code == 404
+    assert "/en/section/politics" in client.get("/sitemap.xml").text
     row = conn.execute("SELECT * FROM en_news WHERE section = 'Politics'").fetchone()
-    assert '"articleSection": "Politics"' in client.get(web.en_path(row)).text
+    item = client.get(web.en_path(row)).text
+    assert '"articleSection": "Politics"' in item and "Latest in English" in item and "Ganja festival" in item
+    assert "Share" in item
+    assert "text=President%20Aliyev" in item
     about = client.get("/en/about")
     assert about.status_code == 200 and "The English section" in about.text and '<html lang="en">' in about.text
     assert 'href="/en/about"' in home and "About (in Russian)" not in home
     assert 'hreflang="en"' in client.get("/o-proekte").text
+    conn.execute("UPDATE en_news SET section = 'Politics'")
+    conn.commit()
+    assert "More in Politics" in client.get(web.en_path(row)).text
     monkeypatch.setattr(web, "info_strip", lambda: {"rates": None, "weather": {"temp": 4.2}})
     home = client.get("/en").text
     assert "Baku <b>+4°</b>" in home and '<div class="strip">' in home

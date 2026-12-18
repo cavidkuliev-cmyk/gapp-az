@@ -1,25 +1,40 @@
 {% extends "base.html" %}
 {% block content %}
 <main class="cols">
-<section class="story digest">
-<h1>{{ L.h1 }}</h1>
-{% if page == 1 %}<p class="muted" style="font-size:15px">{{ L.lead }}</p>{% endif %}
-{% if items %}
-<ol style="list-style:none;padding:0">
-{% for item in items %}
-<li><a href="{{ en_path(item) }}">{{ item.title }}</a>
-<p>{{ item.text }}</p>
-<span class="muted"><time datetime="{{ item.created_at | baku_iso }}">{{ item.created_at | en_date }}</time>{% if en_section(item) %} · {{ en_section(item) }}{% endif %} · {{ L.outlets.format(n=item.source_count) }}</span></li>
+{% if top %}
+<section class="top" aria-label="{{ L.top }}">
+<h2 class="tag red">{{ L.top }}</h2>
+<p class="muted" style="margin:0 0 8px">{{ L.top_note }}</p>
+{% for item in top %}
+<a class="item" href="{{ en_path(item) }}">
+{% if not active_rubric and en_section(item) %}<span class="muted">{{ en_section(item) }}</span>{% endif %}
+<span class="t">{{ item.title }}</span>
+<span class="more">{{ L.outlets.format(n=item.source_count) }}</span>
+</a>
 {% endfor %}
-</ol>
-<p class="muted srcbox">{{ L.note }}</p>
+</section>
+{% endif %}
+<section class="feed" aria-label="{{ L.all }}">
+<h1 class="tag gray">{{ heading }}</h1>
+{% if page == 1 and not active_rubric %}<p class="muted" style="margin:0 0 8px">{{ L.lead }}</p>{% endif %}
+{% for item in items %}
+<a class="row" href="{{ en_path(item) }}">
+<time datetime="{{ item.created_at | baku_iso }}">{{ item.created_at | en_short }}</time>
+<span><span class="t">{{ item.title }}</span>
+<span class="muted">{% if not active_rubric and en_section(item) %}{{ en_section(item) }} · {% endif %}{{ L.outlets.format(n=item.source_count) }}</span></span>
+</a>
 {% else %}
 <p class="muted">{{ L.empty }}</p>
-{% endif %}
+{% endfor %}
 {% if page > 1 or has_next %}<nav class="pager" aria-label="{{ L.pages }}">
-{% if page > 1 %}<a class="btn" href="{{ L.home }}{% if page > 2 %}?page={{ page - 1 }}{% endif %}">{{ L.newer }}</a>{% endif %}
-{% if has_next %}<a class="btn" href="{{ L.home }}?page={{ page + 1 }}">{{ L.more }}</a>{% endif %}
+{% if page > 1 %}<a class="btn" rel="prev" href="{{ base_path }}{% if page > 2 %}?page={{ page - 1 }}{% endif %}">{{ L.newer }}</a>{% endif %}
+{% if has_next %}<a class="btn" rel="next" href="{{ base_path }}?page={{ page + 1 }}">{{ L.more }}</a>{% endif %}
 </nav>{% endif %}
 </section>
+<aside class="side" aria-label="{{ L.sections }}">
+<h2 style="margin:0 0 8px;font-size:15px;text-transform:uppercase">{{ L.sections }}</h2>
+<ul>{% for slug, name in L.rubrics %}<li><a href="{{ L.rubric }}{{ slug }}"{% if active_rubric == slug %} style="color:#1a5fd0;font-weight:700"{% endif %}>{{ name }}</a></li>{% endfor %}</ul>
+<p class="muted" style="margin:16px 0 0">{{ L.note }} <a class="more" href="{{ L.about }}">{{ L.about_link }}</a></p>
+</aside>
 </main>
 {% endblock %}
