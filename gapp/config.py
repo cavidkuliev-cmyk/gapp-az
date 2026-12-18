@@ -119,7 +119,8 @@ OUTAGES_ON = os.environ.get("GAPP_OUTAGES", "1") not in ("0", "false", "no", "")
 EN_ON = os.environ.get("GAPP_EN", "1") in ("1", "true", "yes")
 EN_MODEL = os.environ.get("GAPP_EN_MODEL", "claude-haiku-5-5")
 EN_MIN_SOURCES = int(os.environ.get("GAPP_EN_MIN_SOURCES", "3"))     # в раздел идут сюжеты от стольких изданий
-EN_DAILY_LIMIT = int(os.environ.get("GAPP_EN_DAILY_LIMIT", "30"))    # запросов к модели за сутки
+EN_DAILY_LIMIT = int(os.environ.get("GAPP_EN_DAILY_LIMIT", "40"))    # запросов к модели за сутки
+EN_HOURLY_LIMIT = int(os.environ.get("GAPP_EN_HOURLY_LIMIT", "2"))   # за час: суточный предел на весь день
 EN_PER_PASS = int(os.environ.get("GAPP_EN_PER_PASS", "4"))           # за один обход сборщика
 EN_WINDOW_HOURS = int(os.environ.get("GAPP_EN_WINDOW_HOURS", "24"))  # сюжеты не старше этого
 
@@ -316,5 +317,7 @@ I18N["en"] = {
     "full_story": "All coverage on Gapp.az ({lang})", "newer": "Newer", "more": "Older news", "pages": "Pages",
     "empty": "The first English summaries will appear shortly.", "latest": "Latest in English",
     "foot": "Gapp.az collects news from Azerbaijani media and links to the original sources",
-    "outlets": "{n} outlets",
+    "outlets": "{n} outlets", "baku": "Baku",
+    "about": "/en/about", "about_link": "About Gapp.az", "about_title": "About Gapp.az | Gapp.az",
+    "about_desc": "Gapp.az collects news from Azerbaijani media. How stories are selected and how to contact us.",
 }

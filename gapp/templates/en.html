@@ -9,7 +9,7 @@
 {% for item in items %}
 <li><a href="{{ en_path(item) }}">{{ item.title }}</a>
 <p>{{ item.text }}</p>
-<span class="muted"><time datetime="{{ item.created_at | baku_iso }}">{{ item.created_at | en_date }}</time> · {{ L.rubric_names.get(item.rubric, "") }} · {{ L.outlets.format(n=item.source_count) }}</span></li>
+<span class="muted"><time datetime="{{ item.created_at | baku_iso }}">{{ item.created_at | en_date }}</time>{% if en_section(item) %} · {{ en_section(item) }}{% endif %} · {{ L.outlets.format(n=item.source_count) }}</span></li>
 {% endfor %}
 </ol>
 <p class="muted srcbox">{{ L.note }}</p>

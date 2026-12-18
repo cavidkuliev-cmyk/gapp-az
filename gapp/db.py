@@ -167,6 +167,7 @@ CREATE TABLE IF NOT EXISTS en_news (    -- короткие новости на 
     slug TEXT NOT NULL DEFAULT '',
     title TEXT NOT NULL DEFAULT '',
     text TEXT NOT NULL DEFAULT '',
+    section TEXT NOT NULL DEFAULT '',    -- раздел от модели (Politics, Economy...), пусто у старых
     created_at TEXT NOT NULL,
     hidden INTEGER NOT NULL DEFAULT 0
 );
@@ -232,6 +233,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("stories", "recap_sources", "INTEGER NOT NULL DEFAULT 0"),
         # Улицы отключения, сопоставленные со справочником streets: [{"raw", "az", "ru", "slug"} или {"raw"}].
         ("outages", "streets_matched", "TEXT NOT NULL DEFAULT '[]'"),
+        # Раздел английской новости (gapp/english.py).
+        ("en_news", "section", "TEXT NOT NULL DEFAULT ''"),
     ):
         have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         if name not in have:

@@ -407,7 +407,7 @@ def about_page(request: Request, lang: str):
     return render(
         request, "about.html", lang, title=L["about_title"], description=L["about_desc"],
         canonical=L["about"], crumbs=[(L["about_link"], L["about"])],
-        alternates={code: config.I18N[code]["about"] for code in config.LANGS},
+        alternates={code: config.I18N[code]["about"] for code in (*config.LANGS, "en")},
     )
 
 
@@ -867,8 +867,16 @@ def en_date(value: str) -> str:
     return f"{dt.day} {config.I18N['en']['months'][dt.month - 1]} {dt.year}, {dt:%H:%M}"
 
 
+def en_section(item) -> str:
+    """Раздел английской новости: от модели, у старых по рубрике сюжета; «Other» не показываем."""
+    if item["section"]:
+        return item["section"]
+    return "" if item["rubric"] == "raznoe" else config.EN_RUBRICS.get(item["rubric"], "")
+
+
 templates.env.filters["en_date"] = en_date
 templates.env.globals["en_path"] = en_path
+templates.env.globals["en_section"] = en_section
 
 
 @app.get("/en", response_class=HTMLResponse)
@@ -953,6 +961,11 @@ def about_az(request: Request):
     return about_page(request, "az")
 
 
+@app.get("/en/about", response_class=HTMLResponse)
+def about_en(request: Request):
+    return about_page(request, "en")
+
+
 @app.get("/bot", response_class=HTMLResponse)
 def bot(request: Request):
     return render(
@@ -1011,6 +1024,7 @@ def sitemap():
         urls += [f"<url><loc>{config.SITE_URL}{escape(path)}</loc>" + (f"<lastmod>{mod}</lastmod>" if mod else "") + "</url>"
                  for path, mod in kesinti.sitemap_paths(conn)]
     urls.append(f"<url><loc>{config.SITE_URL}/en</loc></url>")
+    urls.append(f"<url><loc>{config.SITE_URL}/en/about</loc></url>")
     with db.session() as conn:
         urls += [f"<url><loc>{config.SITE_URL}{escape(en_path(r))}</loc><lastmod>{r['created_at']}</lastmod></url>"
                  for r in conn.execute(f"{EN_SELECT} ORDER BY e.created_at DESC LIMIT 5000")]

@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block head %}<meta property="og:type" content="article">
-<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "NewsArticle", "headline": item.title, "description": item.text, "author": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/en"}, "datePublished": item.created_at | baku_iso, "inLanguage": "en", "mainEntityOfPage": site_url ~ canonical, "publisher": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/", "logo": {"@type": "ImageObject", "url": site_url ~ "/static/icon-512.png"}}, "image": [item.image or (site_url ~ "/static/og-default.png")], "isBasedOn": based_on} | tojson }}</script>{% endblock %}
+<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "NewsArticle", "headline": item.title, "description": item.text, "author": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/en"}, "datePublished": item.created_at | baku_iso, "inLanguage": "en", "articleSection": en_section(item) or none, "mainEntityOfPage": site_url ~ canonical, "publisher": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/", "logo": {"@type": "ImageObject", "url": site_url ~ "/static/icon-512.png"}}, "image": [item.image or (site_url ~ "/static/og-default.png")], "isBasedOn": based_on} | tojson }}</script>{% endblock %}
 {% block content %}
 <main class="cols">
 <article class="story">
-<nav class="muted" aria-label="{{ L.crumbs }}"><a href="{{ L.home }}">{{ L.h1 }}</a> / {{ L.rubric_names.get(item.rubric, "") }}</nav>
+<nav class="muted" aria-label="{{ L.crumbs }}"><a href="{{ L.home }}">{{ L.h1 }}</a>{% if en_section(item) %} / {{ en_section(item) }}{% endif %}</nav>
 <h1>{{ item.title }}</h1>
 <p class="muted" style="margin:0"><time datetime="{{ item.created_at | baku_iso }}">{{ item.created_at | en_date }}</time> · {{ L.outlets.format(n=item.source_count) }}</p>
 <section class="recap"><p>{{ item.text }}</p></section>

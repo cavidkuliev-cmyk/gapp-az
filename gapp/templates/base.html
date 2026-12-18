@@ -133,14 +133,14 @@ a{color:inherit;text-decoration:none}a:hover{color:#1a5fd0}
 {% for code in ("ru", "az", "en") %}<a href="{{ (alternates or {}).get(code, i18n[code].home) }}" lang="{{ code }}"{% if code == lang %} class="on" aria-current="true"{% endif %}>{{ code | upper }}</a>
 {% endfor %}</nav>
 </header>
-{% if strip and (strip.rates or strip.weather) %}<a class="strip" href="{{ L.info }}">{% if strip.rates %}{% for code in ("USD", "EUR", "RUB") %}{% if strip.rates.rates[code] %}<span>{{ code }} <b>{{ "%.4f"|format(strip.rates.rates[code].value) }}</b></span>{% endif %}{% endfor %}{% endif %}{% if strip.weather and strip.weather.temp is not none %}<span>{{ L.baku }} <b>{{ "%+d"|format(strip.weather.temp|round|int) }}°</b></span>{% endif %}</a>
+{% if strip and (strip.rates or strip.weather) %}<{{ "a" if L.info else "div" }} class="strip"{% if L.info %} href="{{ L.info }}"{% endif %}>{% if strip.rates %}{% for code in ("USD", "EUR", "RUB") %}{% if strip.rates.rates[code] %}<span>{{ code }} <b>{{ "%.4f"|format(strip.rates.rates[code].value) }}</b></span>{% endif %}{% endfor %}{% endif %}{% if strip.weather and strip.weather.temp is not none %}<span>{{ L.baku }} <b>{{ "%+d"|format(strip.weather.temp|round|int) }}°</b></span>{% endif %}</{{ "a" if L.info else "div" }}>
 {% endif %}
 {% block content %}{% endblock %}
 <footer class="foot">
 <span>{{ L.foot }}</span>
 {% if lang == "en" %}<a href="{{ i18n.ru.home }}">Gapp.az in Russian</a>
 <a href="{{ i18n.az.home }}">Gapp.az in Azerbaijani</a>
-<a href="{{ i18n.ru.about }}">About (in Russian)</a>
+<a href="{{ L.about }}">{{ L.about_link }}</a>
 <a href="{{ L.rss }}">RSS</a>
 {% else %}<a href="{{ L.about }}">{{ L.about_link }}</a>
 <a href="{{ L.about }}#pravo">{{ L.rights }}</a>
