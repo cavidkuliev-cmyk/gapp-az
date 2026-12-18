@@ -372,7 +372,8 @@ def story_page(request: Request, slug_id: str):
             first_image = next((i for i, b in enumerate(blocks[:3]) if b["kind"] == "image"), -1)
             full = {"row": row, "blocks": blocks, "first_image": first_image}
     return render(
-        request, "story.html", item["lang"], story=item, articles=articles, related=related, full=full, og_image=item["image"] or None,
+        request, "story.html", item["lang"], story=item, articles=articles, related=related, full=full,
+        og_image=item["image"] if item["image"] and not scrape.is_junk_media(item["image"]) else None,
         outage_links=outage_links, K=kesinti.T[item["lang"]], en_row=en_row,
         indexable=indexable, active_rubric=item["rubric"],
         title=f"{item['title']} | Gapp.az",
@@ -889,9 +890,29 @@ def en_section(item) -> str:
     return found[1] if found else ""
 
 
+templates.env.filters["junk_media"] = scrape.is_junk_media
 templates.env.filters["en_date"] = en_date
 templates.env.filters["en_short"] = en_short
 templates.env.globals.update(en_path=en_path, en_section=en_section, en_section_of=en_section_of)
+
+
+def en_photo(item, links) -> tuple[str, str] | None:
+    """(адрес, издание) фото для английской новости: как на странице сюжета, первое фото из статьи
+    с самым богатым набором фото; если таких статей нет, картинка сюжета из ленты."""
+    if config.SHOW_FULL_TEXT:
+        best = None
+        for a in links:
+            if not (a["body"] and a["show_text"]):
+                continue
+            images = [b["url"] for b in full_blocks(a["body"], json.loads(a["media"] or "[]"), a["title"], a["summary"])
+                      if b["kind"] == "image"]
+            if images and (best is None or len(images) > best[0]):
+                best = (len(images), images[0], a["source_name"])
+        if best:
+            return best[1], best[2]
+    if item["image"] and not scrape.is_junk_media(item["image"]):
+        return item["image"], item["main_source"]
+    return None
 
 
 def en_where(slug: str | None) -> tuple[str, list]:
@@ -955,9 +976,11 @@ def en_item(request: Request, slug_id: str):
             return RedirectResponse(en_path(item), status_code=301)
         story = conn.execute("SELECT * FROM stories WHERE id = ?", (item["story_id"],)).fetchone()
         links = conn.execute(
-            "SELECT a.url, a.title, a.published_at, COALESCE(NULLIF(s.title, ''), s.name) AS source_name "
+            "SELECT a.url, a.title, a.published_at, a.summary, a.body, a.media, s.show_text, "
+            "COALESCE(NULLIF(s.title, ''), s.name) AS source_name "
             "FROM articles a JOIN sources s ON s.id = a.source_id WHERE a.story_id = ? ORDER BY a.published_at",
             (story["id"],)).fetchall()
+        photo = en_photo(item, links)
         section = en_section_of(item)
         where, params = en_where(section[0] if section else None)
         more = conn.execute(f"{EN_SELECT}{where} AND e.id != ? ORDER BY e.created_at DESC LIMIT 8",
@@ -970,7 +993,7 @@ def en_item(request: Request, slug_id: str):
     crumbs = [(section[1], config.I18N["en"]["rubric"] + section[0])] if section else []
     return render(
         request, "en_item.html", "en", item=item, story=story, links=links, more=more, more_label=more_label, section=section,
-        based_on=[a["url"] for a in links][:10], og_image=item["image"] or None, active_rubric=section and section[0],
+        photo=photo, based_on=[a["url"] for a in links][:10], og_image=photo and photo[0], active_rubric=section and section[0],
         title=f"{item['title']} | Gapp.az", description=meta_description(item["text"]),
         canonical=en_path(item), crumbs=[*crumbs, (item["title"], en_path(item))]
     )
