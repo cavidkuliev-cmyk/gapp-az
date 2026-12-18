@@ -1,8 +1,8 @@
 """Автопубликация в Instagram через официальный Instagram Graph API (вход через Facebook).
 
 Несколько раз в день (по умолчанию в 9, 14 и 20 часов по Баку) выходит обложка со списком и по карточке
-на каждую из 5 главных историй: в режиме stories (по умолчанию) отдельными историями, в режиме feed
-одной каруселью в ленте. Ссылку-стикер в историю API поставить не даёт. Карточки рисует сам сервер (Pillow) в цветах сайта.
+на каждую из 5 главных историй: в режиме both (по умолчанию) и каруселью в ленте, и отдельными историями;
+в режиме stories только истории, в режиме feed только карусель. Ссылку-стикер в историю API поставить не даёт. Карточки рисует сам сервер (Pillow) в цветах сайта.
 Ссылки в постах Instagram не кликаются, поэтому подпись заканчивается «ссылка в профиле».
 
 Нужно в .env на сервере: GAPP_INSTAGRAM_ID (id профессионального аккаунта Instagram, привязанного
@@ -295,9 +295,25 @@ def publish_stories(conn, client: httpx.Client, now: datetime, stories) -> bool:
     return done > 1
 
 
+def modes() -> set[str]:
+    """GAPP_INSTAGRAM_MODE: stories, feed или both (и истории, и пост-карусель в ленте)."""
+    value = config.INSTAGRAM_MODE.replace(" ", "").lower()
+    if value in ("both", "all"):
+        return {"stories", "feed"}
+    return {m for m in value.split(",") if m in ("stories", "feed")} or {"stories"}
+
+
 def publish(conn, client: httpx.Client, now: datetime, stories) -> bool:
-    if config.INSTAGRAM_MODE == "stories":
-        return publish_stories(conn, client, now, stories)
+    """Сначала пост в ленту (он важнее: остаётся в профиле), потом истории. Успех, если вышло хоть что-то."""
+    ok = False
+    if "feed" in modes():
+        ok = publish_feed(conn, client, now, stories)
+    if "stories" in modes():
+        ok = publish_stories(conn, client, now, stories) or ok
+    return ok
+
+
+def publish_feed(conn, client: httpx.Client, now: datetime, stories) -> bool:
     names = render(stories, now)
     children = []
     for name in names:
@@ -318,7 +334,7 @@ def publish(conn, client: httpx.Client, now: datetime, stories) -> bool:
 
 
 def run(conn, client: httpx.Client, now: datetime, force: bool = False) -> dict:
-    """Шаг сборщика: в назначенные часы одна карусель из INSTAGRAM_SIZE главных историй."""
+    """Шаг сборщика: в назначенные часы один выпуск из INSTAGRAM_SIZE главных историй."""
     stats = {"instagram": 0}
     if not enabled():
         return stats
@@ -373,8 +389,8 @@ if __name__ == "__main__":
         stories = pick_stories(db.connect(), now)
         if not stories:
             print("Нет подходящих историй для карточек.")
-        size = STORY if config.INSTAGRAM_MODE == "stories" else FEED
-        for name in render(stories, now, size) if stories else []:
+        sizes = [FEED] * ("feed" in modes()) + [STORY] * ("stories" in modes())
+        for name in [n for size in sizes for n in render(stories, now, size)] if stories else []:
             print(image_url(name))
         sys.exit(0)
     with httpx.Client(timeout=30) as c:

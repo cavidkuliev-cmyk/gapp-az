@@ -72,8 +72,8 @@ INSTAGRAM_TOKEN = os.environ.get("GAPP_INSTAGRAM_TOKEN", "") or FACEBOOK_TOKEN
 INSTAGRAM_LANG = os.environ.get("GAPP_INSTAGRAM_LANG", "ru")
 # Часы выпуска по Баку через запятую. Выпуск идёт в течение двух часов после назначенного времени.
 INSTAGRAM_HOURS = sorted({int(h) for h in os.environ.get("GAPP_INSTAGRAM_HOURS", "9,14,20").split(",") if h.strip()})
-# stories (по умолчанию): обложка и карточки отдельными историями; feed: одна карусель в ленте.
-INSTAGRAM_MODE = os.environ.get("GAPP_INSTAGRAM_MODE", "stories")
+# both (по умолчанию): карусель в ленте и истории; stories: только истории; feed: только карусель.
+INSTAGRAM_MODE = os.environ.get("GAPP_INSTAGRAM_MODE", "both")
 INSTAGRAM_SIZE = int(os.environ.get("GAPP_INSTAGRAM_SIZE", "5"))
 INSTAGRAM_MIN_SOURCES = int(os.environ.get("GAPP_INSTAGRAM_MIN_SOURCES", "2"))
 INSTAGRAM_WINDOW_HOURS = int(os.environ.get("GAPP_INSTAGRAM_WINDOW_HOURS", "8"))
