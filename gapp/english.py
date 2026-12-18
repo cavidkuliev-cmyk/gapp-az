@@ -6,8 +6,12 @@
 опубликованных английских новостей и отвечает DUPLICATE, если это то же событие (например, из другой
 языковой ленты), или SKIP, если это не новость (гороскоп, реклама).
 
+Модель сама относит новость к разделу (Politics, Economy...) и пропускает (SKIP) зарубежные новости,
+не связанные с Азербайджаном: раздел для тех, кто следит за страной.
+
 Каждый сюжет обрабатывается один раз, результат (и отказ) хранится в таблице en_news.
-Не больше EN_DAILY_LIMIT запросов за сутки и EN_PER_PASS за обход.
+Не больше EN_DAILY_LIMIT запросов за сутки, EN_HOURLY_LIMIT за час и EN_PER_PASS за обход: часовой предел
+растягивает суточный на весь день, иначе он уходил за один час и потом раздел стоял до следующего дня.
 
 Работает, только если на сервере в .env есть ANTHROPIC_API_KEY. Выключить: GAPP_EN=0.
 Проверка: python -m gapp.english (состояние), python -m gapp.english --one (написать одну и показать).
@@ -27,6 +31,7 @@ log = logging.getLogger("gapp.english")
 MAX_ARTICLES = 5
 TEXT_LIMIT = 800
 KNOWN_LIMIT = 60          # сколько последних английских заголовков показываем модели для поиска повторов
+SECTIONS = tuple(name for _, name, _ in config.EN_SECTIONS)
 
 SYSTEM = (
     "You are an editor at Gapp.az, an aggregator of Azerbaijani news. Your readers are foreigners: diplomats, "
@@ -42,10 +47,13 @@ SYSTEM = (
     "Rules: use only facts from the reports, add nothing yourself. Neutral tone: no opinions, no forecasts, "
     "no addressing the reader. Do not mention the outlets or the reports themselves. Write in your own words, "
     "do not translate sentences word for word.\n\n"
+    "Readers follow Azerbaijan. If the event has no connection to Azerbaijan (foreign news with no Azerbaijani "
+    "participants, official reaction or local impact), answer with the single word SKIP.\n\n"
     "If the event is the same as one of the already published English headlines listed by the user, answer "
     "with the single word DUPLICATE. If the material is not news (horoscope, advertisement, quiz, recipe, "
     "exchange-rate table), answer with the single word SKIP.\n\n"
-    "Answer format, plain text without Markdown:\nHEADLINE: ...\nTEXT: ..."
+    "SECTION: exactly one of " + ", ".join(SECTIONS) + ".\n\n"
+    "Answer format, plain text without Markdown:\nHEADLINE: ...\nTEXT: ...\nSECTION: ..."
 )
 
 
@@ -75,7 +83,7 @@ def build_prompt(story, articles, known: list[str]) -> str:
     return "\n\n".join(parts)
 
 
-FIELD = re.compile(r"^\s*\**\s*(HEADLINE|TEXT)\s*\**\s*:\s*\**\s*(.*)$", re.IGNORECASE)
+FIELD = re.compile(r"^\s*\**\s*(HEADLINE|TEXT|SECTION)\s*\**\s*:\s*\**\s*(.*)$", re.IGNORECASE)
 NON_LATIN = re.compile(r"[А-Яа-яЁё]")
 
 
@@ -84,13 +92,19 @@ def _clean(value: str) -> str:
     return " ".join(value.split()).strip().strip('"«»“”').strip()
 
 
-def parse(reply: str) -> tuple[str, str, str]:
-    """(status, title, text): ok с заголовком и текстом, dup, skip или failed."""
+def section_of(value: str) -> str:
+    """Раздел из ответа модели; неизвестный раздел не показываем."""
+    value = _clean(value).rstrip(".").lower()
+    return next((name for name in SECTIONS if name.lower() == value or name.split()[0].lower() == value), "")
+
+
+def parse(reply: str) -> tuple[str, str, str, str]:
+    """(status, title, text, section): ok с заголовком и текстом, dup, skip или failed."""
     head = reply.strip().strip("*. ").upper()
     if head.startswith("DUPLICATE"):
-        return "dup", "", ""
+        return "dup", "", "", ""
     if head.startswith("SKIP"):
-        return "skip", "", ""
+        return "skip", "", "", ""
     fields, current = {}, None
     for line in reply.splitlines():
         m = FIELD.match(line)
@@ -104,11 +118,11 @@ def parse(reply: str) -> tuple[str, str, str]:
         cut = text[:TEXT_LIMIT]
         text = cut[:cut.rfind(". ") + 1] if cut.rfind(". ") > 200 else cut
     if not (15 <= len(title) <= 160 and len(text) >= 100) or NON_LATIN.search(title + text):
-        return "failed", "", ""
-    return "ok", title, text
+        return "failed", "", "", ""
+    return "ok", title, text, section_of(fields.get("SECTION", ""))
 
 
-def write_one(client, story, articles, known) -> tuple[str, str, str]:
+def write_one(client, story, articles, known) -> tuple[str, str, str, str]:
     response = client.messages.create(
         model=config.EN_MODEL,
         max_tokens=2000,
@@ -118,7 +132,7 @@ def write_one(client, story, articles, known) -> tuple[str, str, str]:
     )
     if response.stop_reason != "end_turn":
         log.warning("английская новость не получена: stop_reason=%s", response.stop_reason)
-        return "failed", "", ""
+        return "failed", "", "", ""
     return parse("".join(b.text for b in response.content if b.type == "text"))
 
 
@@ -130,9 +144,18 @@ def pending(conn, now: datetime) -> list:
         (config.EN_MIN_SOURCES, iso(now - timedelta(hours=config.EN_WINDOW_HOURS)))).fetchall()
 
 
-def used_today(conn, now: datetime) -> int:
+def used_since(conn, now: datetime, hours: int) -> int:
     return conn.execute("SELECT COUNT(*) FROM en_news WHERE created_at >= ?",
-                        (iso(now - timedelta(hours=24)),)).fetchone()[0]
+                        (iso(now - timedelta(hours=hours)),)).fetchone()[0]
+
+
+def used_today(conn, now: datetime) -> int:
+    return used_since(conn, now, 24)
+
+
+def budget_now(conn, now: datetime) -> int:
+    return min(config.EN_PER_PASS, config.EN_DAILY_LIMIT - used_today(conn, now),
+               config.EN_HOURLY_LIMIT - used_since(conn, now, 1))
 
 
 def run(conn, now: datetime, client=None) -> dict:
@@ -140,7 +163,7 @@ def run(conn, now: datetime, client=None) -> dict:
     stats = {"en": 0, "en_skipped": 0}
     if not enabled():
         return stats
-    budget = min(config.EN_PER_PASS, config.EN_DAILY_LIMIT - used_today(conn, now))
+    budget = budget_now(conn, now)
     if budget <= 0:
         return stats
     todo = pending(conn, now)[:budget]
@@ -150,7 +173,7 @@ def run(conn, now: datetime, client=None) -> dict:
     for story in todo:
         articles = recap.load_articles(conn, story["id"])[:MAX_ARTICLES]
         try:
-            status, title, text = write_one(client, story, articles, known_titles(conn, now))
+            status, title, text, section = write_one(client, story, articles, known_titles(conn, now))
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError):
             log.warning("английские новости: ключ ANTHROPIC_API_KEY не принят, проверьте его в .env")
             break
@@ -164,8 +187,8 @@ def run(conn, now: datetime, client=None) -> dict:
             log.warning("английские новости: Claude API ответил HTTP %s (%s)", exc.status_code, exc.message[:200])
             break
         conn.execute(
-            "INSERT INTO en_news(story_id, status, slug, title, text, created_at) VALUES(?, ?, ?, ?, ?, ?)",
-            (story["id"], status, slugify(title) if title else "", title, text, iso(now)))
+            "INSERT INTO en_news(story_id, status, slug, title, text, section, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)",
+            (story["id"], status, slugify(title) if title else "", title, text, section, iso(now)))
         conn.commit()
         stats["en" if status == "ok" else "en_skipped"] += 1
     return stats
@@ -184,16 +207,16 @@ def main() -> None:
             if not todo:
                 print("Нет сюжетов для английского раздела.")
                 return
-            old = (config.EN_PER_PASS, config.EN_ON)
-            config.EN_PER_PASS, config.EN_ON = 1, True
+            old = (config.EN_PER_PASS, config.EN_HOURLY_LIMIT, config.EN_ON)
+            config.EN_PER_PASS, config.EN_HOURLY_LIMIT, config.EN_ON = 1, 10 ** 6, True
             try:
                 stats = run(conn, now)
             finally:
-                config.EN_PER_PASS, config.EN_ON = old
+                config.EN_PER_PASS, config.EN_HOURLY_LIMIT, config.EN_ON = old
             row = conn.execute("SELECT * FROM en_news WHERE story_id = ?", (todo[0]["id"],)).fetchone()
             print(f"Сюжет: {todo[0]['title']}")
             if row:
-                print(f"Итог: {row['status']}\n{row['title']}\n{row['text']}")
+                print(f"Итог: {row['status']} {row['section']}\n{row['title']}\n{row['text']}")
             print(stats)
             return
         counts = dict(conn.execute("SELECT status, COUNT(*) FROM en_news GROUP BY status").fetchall())
@@ -202,7 +225,8 @@ def main() -> None:
         print(f"Модель: {config.EN_MODEL}")
         print(f"Опубликовано: {counts.get('ok', 0)}, повторы: {counts.get('dup', 0)}, "
               f"не новости: {counts.get('skip', 0)}, не вышло: {counts.get('failed', 0)}")
-        print(f"Запросов за сутки: {used_today(conn, now)} из {config.EN_DAILY_LIMIT}")
+        print(f"Запросов за сутки: {used_today(conn, now)} из {config.EN_DAILY_LIMIT}, "
+              f"за час: {used_since(conn, now, 1)} из {config.EN_HOURLY_LIMIT}")
         print(f"Ждут: {len(pending(conn, now))}")
 
 

@@ -119,7 +119,8 @@ OUTAGES_ON = os.environ.get("GAPP_OUTAGES", "1") not in ("0", "false", "no", "")
 EN_ON = os.environ.get("GAPP_EN", "1") in ("1", "true", "yes")
 EN_MODEL = os.environ.get("GAPP_EN_MODEL", "claude-haiku-5-5")
 EN_MIN_SOURCES = int(os.environ.get("GAPP_EN_MIN_SOURCES", "3"))     # в раздел идут сюжеты от стольких изданий
-EN_DAILY_LIMIT = int(os.environ.get("GAPP_EN_DAILY_LIMIT", "30"))    # запросов к модели за сутки
+EN_DAILY_LIMIT = int(os.environ.get("GAPP_EN_DAILY_LIMIT", "40"))    # запросов к модели за сутки
+EN_HOURLY_LIMIT = int(os.environ.get("GAPP_EN_HOURLY_LIMIT", "2"))   # за час: суточный предел на весь день
 EN_PER_PASS = int(os.environ.get("GAPP_EN_PER_PASS", "4"))           # за один обход сборщика
 EN_WINDOW_HOURS = int(os.environ.get("GAPP_EN_WINDOW_HOURS", "24"))  # сюжеты не старше этого
 
@@ -299,9 +300,21 @@ EN_RUBRICS = {
     "kultura": "Culture", "nauka": "Science & tech", "sport": "Sport", "internet": "Internet", "avto": "Auto",
     "raznoe": "Other",
 }
+# Разделы английской версии: адрес, название (его же выбирает модель в gapp/english.py) и рубрики
+# сюжетов, по которым раздел определяется у старых новостей без раздела от модели.
+EN_SECTIONS = [
+    ("politics", "Politics", ("politika",)),
+    ("economy", "Economy", ("ekonomika",)),
+    ("society", "Society", ("obshestvo",)),
+    ("incidents", "Incidents", ("proisshestviya",)),
+    ("sport", "Sport", ("sport",)),
+    ("culture", "Culture", ("kultura",)),
+    ("tech", "Science & tech", ("nauka", "internet")),
+]
 I18N["en"] = {
     "html_lang": "en", "locale": "en_US", "home": "/en", "rss": "/en/rss.xml", "story": "/en/news/",
-    "rubrics": [], "rubric_names": EN_RUBRICS, "logo_label": "Gapp.az English, home", "nav_label": "Sections",
+    "rubrics": [(slug, name) for slug, name, _ in EN_SECTIONS], "rubric": "/en/section/",
+    "rubric_names": EN_RUBRICS, "logo_label": "Gapp.az English, home", "nav_label": "Sections",
     "main": "Home", "crumbs": "Navigation", "months": ["January", "February", "March", "April", "May", "June", "July",
                                                       "August", "September", "October", "November", "December"],
     "title": "Azerbaijan news in English: top stories in brief | Gapp.az",
@@ -316,5 +329,12 @@ I18N["en"] = {
     "full_story": "All coverage on Gapp.az ({lang})", "newer": "Newer", "more": "Older news", "pages": "Pages",
     "empty": "The first English summaries will appear shortly.", "latest": "Latest in English",
     "foot": "Gapp.az collects news from Azerbaijani media and links to the original sources",
-    "outlets": "{n} outlets",
+    "outlets": "{n} outlets", "baku": "Baku",
+    "top": "Top stories", "top_note": "Stories most covered by Azerbaijani media in the last 24 hours",
+    "all": "Latest news", "sections": "Sections", "photo": "Photo", "read_more": "Read more",
+    "share": "Share", "share_label": "Share this story", "section_more": "More in {name}",
+    "section_title": "{name}: Azerbaijan news in English | Gapp.az",
+    "section_desc": "{name} news from Azerbaijan in English: short summaries of stories covered by Azerbaijani media.",
+    "about": "/en/about", "about_link": "About Gapp.az", "about_title": "About Gapp.az | Gapp.az",
+    "about_desc": "Gapp.az collects news from Azerbaijani media. How stories are selected and how to contact us.",
 }

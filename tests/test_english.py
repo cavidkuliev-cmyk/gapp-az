@@ -75,8 +75,13 @@ def test_parse_rejects_bad_answers():
     assert english.parse("**DUPLICATE**")[0] == "dup"
     assert english.parse("HEADLINE: Президент\nTEXT: " + "Текст по-русски. " * 10)[0] == "failed"
     assert english.parse("Some text without fields")[0] == "failed"
-    status, title, text = english.parse("**HEADLINE:** Baku hosts forum\n**TEXT:** " + "Words here. " * 15)
-    assert status == "ok" and title == "Baku hosts forum" and "*" not in text
+    status, title, text, section = english.parse("**HEADLINE:** Baku hosts forum\n**TEXT:** " + "Words here. " * 15)
+    assert status == "ok" and title == "Baku hosts forum" and "*" not in text and section == ""
+    reply = "HEADLINE: Baku hosts forum\nTEXT: " + "Words here. " * 15 + "\nSECTION: **Science & Tech.**"
+    status, title, text, section = english.parse(reply)
+    assert status == "ok" and section == "Science & tech" and "SECTION" not in text
+    assert english.parse(reply.replace("Science & Tech.", "Weather"))[3] == ""
+    assert english.parse(reply.replace("Science & Tech.", "economy"))[3] == "Economy"
 
 
 def test_off_without_key_daily_cap_and_api_errors(conn, monkeypatch):
@@ -93,3 +98,50 @@ def test_off_without_key_daily_cap_and_api_errors(conn, monkeypatch):
     assert english.run(conn, NOW, client)["en"] == 0
     monkeypatch.setattr(config, "EN_WINDOW_HOURS", 48)
     assert english.run(conn, NOW + timedelta(hours=25), client)["en"] == 1
+
+
+def test_hourly_cap_spreads_daily_limit(conn, monkeypatch):
+    for t in ("Землетрясение в Шамахы", "Футбольный клуб Карабах выиграл", "В Гяндже открыли новый мост",
+              "В Шеки открыли музей"):
+        three(conn, t + " утром")
+    monkeypatch.setattr(config, "EN_HOURLY_LIMIT", 2)
+    client = fake(reply=REPLY)
+    assert english.run(conn, NOW, client)["en"] == 2
+    assert english.run(conn, NOW + timedelta(minutes=30), client)["en"] == 0   # час ещё не прошёл
+    assert english.run(conn, NOW + timedelta(minutes=61), client)["en"] == 2
+
+
+def test_section_shown_other_hidden_about_and_weather_label(conn, monkeypatch):
+    three(conn)
+    english.run(conn, NOW, fake(reply=REPLY + "\nSECTION: Politics"))
+    three(conn, "В Гяндже прошёл фестиваль гранатов")
+    english.run(conn, NOW, fake(reply=REPLY.replace("President Aliyev", "Ganja festival")))
+    assert [r["section"] for r in conn.execute("SELECT section FROM en_news ORDER BY id")] == ["Politics", ""]
+    conn.execute("UPDATE stories SET rubric = 'raznoe'")
+    conn.commit()
+    from gapp import web
+    client = TestClient(web.app)
+    home = client.get("/en").text
+    assert "Politics · 3 outlets" in home and "Other" not in home
+    assert 'href="/en/section/politics"' in home and 'href="/en/section/economy"' in home   # разделы в меню
+    politics = client.get("/en/section/politics").text
+    assert "President Aliyev receives" in politics and "Ganja festival" not in politics and 'class="on"' in politics
+    assert "Ganja festival" not in client.get("/en/section/economy").text
+    assert client.get("/en/section/nothing").status_code == 404
+    assert "/en/section/politics" in client.get("/sitemap.xml").text
+    row = conn.execute("SELECT * FROM en_news WHERE section = 'Politics'").fetchone()
+    item = client.get(web.en_path(row)).text
+    assert '"articleSection": "Politics"' in item and "Latest in English" in item and "Ganja festival" in item
+    assert "Share" in item
+    assert "text=President%20Aliyev" in item
+    about = client.get("/en/about")
+    assert about.status_code == 200 and "The English section" in about.text and '<html lang="en">' in about.text
+    assert 'href="/en/about"' in home and "About (in Russian)" not in home
+    assert 'hreflang="en"' in client.get("/o-proekte").text
+    conn.execute("UPDATE en_news SET section = 'Politics'")
+    conn.commit()
+    assert "More in Politics" in client.get(web.en_path(row)).text
+    monkeypatch.setattr(web, "info_strip", lambda: {"rates": None, "weather": {"temp": 4.2}})
+    home = client.get("/en").text
+    assert "Baku <b>+4°</b>" in home and '<div class="strip">' in home
+    assert '<a class="strip" href="/kurs">' in client.get("/").text
