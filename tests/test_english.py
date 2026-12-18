@@ -145,3 +145,23 @@ def test_section_shown_other_hidden_about_and_weather_label(conn, monkeypatch):
     home = client.get("/en").text
     assert "Baku <b>+4°</b>" in home and '<div class="strip">' in home
     assert '<a class="strip" href="/kurs">' in client.get("/").text
+
+
+def test_item_photo_from_article_media_not_feed_stub(conn):
+    three(conn)
+    english.run(conn, NOW, fake(reply=REPLY))
+    conn.execute("UPDATE stories SET image = 'https://report.az/media/images/thunk_600.webp'")
+    conn.commit()
+    from gapp import web
+    client = TestClient(web.app)
+    row = conn.execute("SELECT * FROM en_news").fetchone()
+    page = client.get(web.en_path(row)).text
+    assert "thunk_600" not in page and "Photo:" not in page        # заглушку Report не показываем
+    conn.execute("UPDATE sources SET show_text = 1")
+    conn.execute("UPDATE articles SET body = ?, media = ? WHERE id = (SELECT MIN(id) FROM articles)",
+                 ("Первый абзац статьи о встрече.\n\nВторой абзац статьи.",
+                  '[{"type": "image", "url": "https://s1.az/uploads/2026/12/aliyev-meeting.jpg"}]'))
+    conn.commit()
+    page = client.get(web.en_path(row)).text
+    assert 'src="https://s1.az/uploads/2026/12/aliyev-meeting.jpg"' in page and "Photo: Издание 1" in page
+    assert 'og:image" content="https://s1.az/uploads/2026/12/aliyev-meeting.jpg"' in page

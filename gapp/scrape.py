@@ -431,7 +431,7 @@ _VIDEO_EXT = (".mp4", ".webm", ".m3u8", ".mov")
 _JUNK_MEDIA = re.compile(
     r"logo|icon|avatar|sprite|banner|pixel|spacer|blank|emoji|counter|/ads?/|/adv/|advert|reklam|"
     r"share|_btn|btn_|button|print|whatsapp|telegram|facebook|twitter|social|rss|arrow|bullet|"
-    r"placeholder|loading|loader|noimage|no-image|default[-_.]|/bnrs?/|/banners?/|/authors?/|/assets/images/|"
+    r"placeholder|loading|loader|noimage|no-image|default[-_.]|/thunk_|/bnrs?/|/banners?/|/authors?/|/assets/images/|"
     r"(?<!\d)(?:300x250|300x600|728x90|970x90|970x250|240x400|160x600|468x60|320x50|320x100)(?!\d)", re.I)
 
 

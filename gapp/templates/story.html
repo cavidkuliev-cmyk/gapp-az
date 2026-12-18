@@ -30,7 +30,7 @@
 <p class="srcbox muted">{{ L.source_word }}: <b>{{ full.row.source_name }}</b> · {{ full.row.published_at | full_time }} · <a style="color:#1a5fd0" href="{{ full.row.url }}" rel="noopener">{{ L.original }}</a></p>
 </section>
 {% else %}
-{% if story.image %}<img src="{{ story.image }}" alt="{{ story.title }}" width="720" height="405" fetchpriority="high" referrerpolicy="no-referrer">
+{% if story.image and not (story.image | junk_media) %}<img src="{{ story.image }}" alt="{{ story.title }}" width="720" height="405" fetchpriority="high" referrerpolicy="no-referrer">
 <p class="muted" style="margin:0">{{ L.photo }}: {{ story.main_source }}</p>{% endif %}
 {% if story.summary %}<p>{{ story.summary }}</p>{% endif %}
 {% endif %}
