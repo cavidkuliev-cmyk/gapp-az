@@ -147,3 +147,20 @@ def test_check_finds_account_id(monkeypatch):
                                          "instagram_business_account": {"id": "17841", "username": "gapp.az"}})
     out = instagram.check(httpx.Client(transport=httpx.MockTransport(handler)))
     assert "GAPP_INSTAGRAM_ID=17841" in out and "@gapp.az" in out
+
+
+def test_both_mode_posts_carousel_and_stories(conn, monkeypatch):
+    monkeypatch.setattr(config, "INSTAGRAM_MODE", "both")
+    fill(conn)
+    sent = []
+    assert instagram.run(conn, api(sent), at_baku(20))["instagram"] == 1
+    posts = [s for s in sent if "form" in s]
+    assert len([s for s in posts if s["form"].get("media_type") == "CAROUSEL"]) == 1
+    assert len([s for s in posts if s["form"].get("media_type") == "STORIES"]) == 6
+    assert len([s for s in posts if s["url"].endswith("/media_publish")]) == 7
+    assert conn.execute("SELECT COUNT(*) FROM instagram_posted").fetchone()[0] == 5
+    assert instagram.run(conn, api(sent), at_baku(21))["instagram"] == 0   # один выпуск на окно
+    monkeypatch.setattr(config, "INSTAGRAM_MODE", "stories, feed")
+    assert instagram.modes() == {"stories", "feed"}
+    monkeypatch.setattr(config, "INSTAGRAM_MODE", "junk")
+    assert instagram.modes() == {"stories"}
