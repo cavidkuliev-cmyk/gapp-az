@@ -358,3 +358,24 @@ def test_first_photo_loads_at_once_with_title_as_alt(conn):
     page = _story_page(conn).text
     assert '<img src="https://s.az/img/a.jpg" alt="В Баку открыли метро" fetchpriority="high"' in page
     assert '<img src="https://s.az/img/b.jpg" alt="" loading="lazy"' in page
+
+
+def test_other_news_cards_without_links_on_photos_are_dropped():
+    # Axar.az: после статьи «Digər xəbərlər», фото без ссылки, под ним заголовок-ссылка.
+    cards = "".join(
+        f'<div class="nw"><img src="/media/other{n}.jpg"><h1><a href="/news/gundem/{n}.html">'
+        f"Başqa xəbər nömrə {n}</a></h1></div>" for n in range(4))
+    page = f"""<html><body><div class="content"><img src="/media/main.jpg">
+<p>{PARA}</p><p>{PARA}</p><img src="/media/inside.jpg"><p>Foto: arxiv</p><p>{PARA}</p>
+<h3>Digər xəbərlər</h3>{cards}<img src="/media/late.jpg"></div></body></html>"""
+    _, media = scrape.article_content(page, "https://axar.az/news/planet/1.html")
+    assert [m["url"] for m in media] == [
+        "https://axar.az/media/main.jpg", "https://axar.az/media/inside.jpg"]
+
+
+def test_photo_under_linked_heading_is_a_card_even_without_block_title():
+    page = f"""<html><body><article><img src="/media/main.jpg"><p>{PARA}</p><p>{PARA}</p>
+<img src="/media/card.jpg"><h2><a href="/news/2.html">Читайте: другая новость дня</a></h2>
+<p>{PARA}</p></article></body></html>"""
+    _, media = scrape.article_content(page, "https://s.az/news/1")
+    assert [m["url"] for m in media] == ["https://s.az/media/main.jpg"]
