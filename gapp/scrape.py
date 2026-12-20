@@ -259,6 +259,11 @@ _AUTHOR_CLASS = re.compile(
 _AUTHOR_LINK = re.compile(
     r"/(?:authors?|avtory?|muellif(?:ler)?|yazar(?:lar)?|columnists?|journalists?|writers?|reporters?)/"
     r"([^/?#]+)", re.I)
+# Заголовок ленты других новостей после статьи: дальше в этом блоке фото не статьи.
+_OTHER_NEWS = re.compile(
+    r"^(?:digər|oxşar|bənzər|son|əlaqəli) xəbərlər|^mövzu(?:ya aid| ilə bağlı)|"
+    r"^(?:другие|похожие|последние) новости|^новости по теме", re.I)
+_HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 _VOID_TAGS = {"br", "img", "hr", "input", "meta", "link", "source", "wbr", "area", "base", "col",
               "embed", "param", "track"}
 
@@ -275,6 +280,9 @@ class _BodyParser(HTMLParser):
         self.media: list[tuple[int, str, str, int]] = []  # (блок, image|video, адрес, номер абзаца)
         self.media_alt: dict[int, str] = {}      # номер в media -> подпись alt картинки
         self.author_media: set[int] = set()      # номера в media внутри блока автора
+        # Карточки других новостей: фото без ссылки, а под ним заголовок-ссылка на другую новость (Axar.az).
+        self.card_media: set[int] = set()
+        self._pending: list[int] = []            # фото после последнего настоящего текста
         self.author_names: set[str] = set()      # имена авторов: подпись рядом со ссылкой на автора
         self.author_slugs: set[str] = set()      # alamda_nasib из /authors/alamda_nasib/
         self._author = 0                         # глубина внутри блока автора
@@ -310,6 +318,8 @@ class _BodyParser(HTMLParser):
                 self.media_alt[len(self.media)] = alt
             if self._author:
                 self.author_media.add(len(self.media))
+            if kind == "image":
+                self._pending.append(len(self.media))
             self.media.append((self._block(), kind, url.strip(), self.seq))
 
     def handle_starttag(self, tag, attrs):
@@ -365,6 +375,8 @@ class _BodyParser(HTMLParser):
             text = clean_text("".join(self._para))
             # Абзац, который целиком (почти) ссылка, это карточка другой новости в ленте, а не текст статьи.
             if len(text) >= 2 and self._para_link < 0.6 * len(text):
+                if len(text) >= 30:
+                    self._pending = []
                 self.seq += 1
                 self.blocks.setdefault(self._block(), []).append(text)
                 self.last_seq[self._block()] = self.seq
@@ -374,6 +386,8 @@ class _BodyParser(HTMLParser):
     def _flush_line(self):
         text = clean_text("".join(self._line))
         if len(text) >= 2 and self._line_link < 0.6 * len(text):
+            if len(text) >= 30:
+                self._pending = []
             self.seq += 1
             self.loose.setdefault(self._block(), []).append(text)
             self.loose_seq[self._block()] = self.seq
@@ -385,6 +399,8 @@ class _BodyParser(HTMLParser):
     def handle_endtag(self, tag):
         if tag in _VOID_TAGS:
             return
+        if tag in _HEADINGS:
+            self._heading_end()
         if tag in _LINE_BREAKS:
             self._flush_line()
         if tag == "p":
@@ -408,6 +424,22 @@ class _BodyParser(HTMLParser):
                     self._author -= 1
                 del self.stack[pos:]
                 break
+
+    def _heading_end(self):
+        text = clean_text("".join(self._line))
+        if not text:
+            return
+        if self._pending and self._line_link >= 0.6 * len(text):
+            # Фото, а сразу под ним заголовок-ссылка: карточка другой новости.
+            self.card_media.update(self._pending)
+            self._pending = []
+        if _OTHER_NEWS.search(text) and len(text) < 60:
+            # «Digər xəbərlər»: всё дальше в блоке, где стоит заголовок, это лента других новостей.
+            for pos in range(len(self.stack) - 1, -1, -1):
+                if self.stack[pos][1]:
+                    self._chrome += 1
+                    self._chrome_at.append(pos)
+                    break
 
     def handle_data(self, data):
         if self._para is not None and not self._skip:
@@ -645,7 +677,8 @@ def article_content(html: str, base_url: str = "", limit: int = 30000) -> tuple[
 
         ours = [(kind, url, seq >= text_end and not under_text(block))
                 for n, (block, kind, url, seq) in enumerate(parser.media)
-                if inside(block) and not (kind == "image" and author_photo(n, url))]
+                if inside(block) and n not in parser.card_media
+                and not (kind == "image" and author_photo(n, url))]
         cards = sum(1 for kind, _, after in ours if after and kind == "image") >= 3
         found.extend((kind, url) for kind, url, after in ours if not (cards and after))
     text = "\n".join(clean_paragraphs(text.split("\n"), title))

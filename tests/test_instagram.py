@@ -23,8 +23,8 @@ def conn(tmp_path, monkeypatch):
     c.close()
 
 
-def add_story(conn, title, sources, hours_ago=1, lang="ru"):
-    ts = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+def add_story(conn, title, sources, hours_ago=1, lang="ru", now=None):
+    ts = ((now or datetime.now(timezone.utc)) - timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
     conn.execute("INSERT INTO stories(lang, title, slug, rubric, first_at, last_at, source_count, main_source) "
                  "VALUES(?, ?, 'slug', 'politika', ?, ?, ?, 'Report.az')", (lang, title, ts, ts, sources))
     conn.commit()
@@ -50,9 +50,9 @@ def at_baku(hour, minute=10):
     return today.astimezone(timezone.utc)
 
 
-def fill(conn, n=6):
+def fill(conn, n=6, now=None):
     for i in range(n):
-        add_story(conn, f"Новость номер {i} " + "очень длинный заголовок " * (i * 3), 10 - i)
+        add_story(conn, f"Новость номер {i} " + "очень длинный заголовок " * (i * 3), 10 - i, now=now)
 
 
 def test_cards_are_jpeg_of_right_size(conn):
@@ -151,7 +151,7 @@ def test_check_finds_account_id(monkeypatch):
 
 def test_both_mode_posts_carousel_and_stories(conn, monkeypatch):
     monkeypatch.setattr(config, "INSTAGRAM_MODE", "both")
-    fill(conn)
+    fill(conn, now=at_baku(20))   # истории за несколько часов до вечернего выпуска, в любое время дня
     sent = []
     assert instagram.run(conn, api(sent), at_baku(20))["instagram"] == 1
     posts = [s for s in sent if "form" in s]
