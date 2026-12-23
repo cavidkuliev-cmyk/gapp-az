@@ -15,7 +15,7 @@ import time
 
 import httpx
 
-from . import config, db, scrape
+from . import config, db, netclient, scrape
 
 GOOD_SHARE = 0.8  # источник в порядке, если текст есть хотя бы у 80% статей
 
@@ -91,7 +91,7 @@ def main(argv: list[str] | None = None) -> None:
         print("\nПодробнее по проблемным: python -m gapp.source_audit --check")
         return
     print(f"\nПроверка одной статьи без текста у каждого проблемного источника (User-Agent: {config.USER_AGENT}):")
-    with httpx.Client(headers={"User-Agent": config.USER_AGENT}, timeout=20, follow_redirects=True) as client:
+    with netclient.make_client() as client:
         robots = scrape.Robots(client, config.USER_AGENT)
         for s in rows:
             if s["text"] >= GOOD_SHARE * s["total"] or not s["sample"]:
