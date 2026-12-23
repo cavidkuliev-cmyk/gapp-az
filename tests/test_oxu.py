@@ -69,3 +69,45 @@ def test_refetch_blocked_touches_only_that_site(conn):  # noqa: F811
     collector.collect_once(conn, client_for({"https://oxu.az/sitemap-news-ru.xml": SITEMAP, ARTICLE: 403}, []))
     refetch_bodies.main(["--blocked", "apa.az"])
     assert conn.execute("SELECT body_status FROM articles").fetchone()[0] == "blocked"
+
+
+def test_fetch_proxy_only_for_listed_site(monkeypatch):
+    """GAPP_FETCH_PROXY: oxu.az и его поддомены идут через другой сервер, остальные напрямую."""
+    from gapp import netclient
+    proxies = config.FETCH_PROXIES.__class__()
+    proxies["oxu.az"] = "http://10.0.0.5:8888"
+    mounts = netclient.proxy_mounts(proxies)
+    assert set(mounts) == {"all://oxu.az", "all://*.oxu.az"}
+    client = netclient.make_client(proxies=proxies)
+    assert client.headers["User-Agent"] == config.USER_AGENT  # бот не маскируется
+    url = __import__("httpx").URL
+    oxu = client._transport_for_url(url("https://oxu.az/ru/x"))
+    assert client._transport_for_url(url("https://images.oxu.az/x.jpg")) is oxu
+    assert client._transport_for_url(url("https://report.az/x")) is not oxu
+    assert netclient.proxy_mounts({}) == {}
+
+
+def test_fetch_proxy_setting_parsed(monkeypatch):
+    import importlib
+    monkeypatch.setenv("GAPP_FETCH_PROXY", " Oxu.az = http://1.2.3.4:8888 , bad, ")
+    try:
+        assert importlib.reload(config).FETCH_PROXIES == {"oxu.az": "http://1.2.3.4:8888"}
+    finally:
+        monkeypatch.delenv("GAPP_FETCH_PROXY")
+        importlib.reload(config)
+
+
+def test_instagram_reel_in_article_is_embedded():
+    """Новости Oxu.az с пометкой «Видео» встраивают ролик Instagram блоком blockquote."""
+    from gapp import scrape, web
+    html = (f"<html><body><article><p>{PARA}</p><blockquote class='instagram-media' "
+            "data-instgrm-permalink='https://www.instagram.com/reel/DhTb7v4An-_/?utm_source=ig_embed'>"
+            "<a href='https://www.instagram.com/reel/DhTb7v4An-_/'>Посмотреть эту публикацию в Instagram</a>"
+            f"</blockquote><p>{PARA} Два.</p><p>{PARA} Три.</p></article></body></html>")
+    text, media = scrape.article_content(html, ARTICLE)
+    assert {"type": "video", "url": "https://www.instagram.com/reel/DhTb7v4An-_/?utm_source=ig_embed"} in media
+    item = web.media_item(media[-1])
+    assert item == {"kind": "embed", "url": "https://www.instagram.com/reel/DhTb7v4An-_/embed/", "tall": True}
+    assert web.social_embed("https://www.tiktok.com/@news.az/video/7300000000000000000") == \
+        "https://www.tiktok.com/embed/v2/7300000000000000000"
+    assert web.social_embed("https://www.instagram.com/oxu.az/") is None

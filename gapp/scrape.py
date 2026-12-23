@@ -334,6 +334,11 @@ class _BodyParser(HTMLParser):
                 self._add_media("image", a.get("poster"))
         elif tag == "source" and any(t == "video" for t, _ in self.stack):
             self._add_media("video", a.get("src"))
+        elif tag == "blockquote" and "instagram-media" in (a.get("class") or ""):
+            # Встроенный пост или ролик Instagram: сам плеер подгружается скриптом, берём ссылку.
+            self._add_media("video", a.get("data-instgrm-permalink") or "")
+        elif tag == "blockquote" and "tiktok-embed" in (a.get("class") or ""):
+            self._add_media("video", a.get("cite") or "")
         if tag in _LINE_BREAKS:
             self._flush_line()
         if tag in _VOID_TAGS:

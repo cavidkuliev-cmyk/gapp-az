@@ -77,7 +77,7 @@ def test_slot_schedule():
 
 def test_stories_mode_publishes_each_card_once_per_slot(conn, monkeypatch):
     monkeypatch.setattr(config, "INSTAGRAM_MODE", "stories")
-    fill(conn)
+    fill(conn, now=at_baku(9))  # от времени выпуска, а не от часов теста: после полуночи окно уже другое
     sent = []
     assert instagram.run(conn, api(sent), at_baku(8))["instagram"] == 0   # не время
     assert sent == []
@@ -92,13 +92,13 @@ def test_stories_mode_publishes_each_card_once_per_slot(conn, monkeypatch):
     # в том же окне второй раз не выходит, в следующем окне берутся новые истории
     assert instagram.run(conn, api(sent), at_baku(10))["instagram"] == 0
     for i in range(4):
-        add_story(conn, f"Свежая {i}", 5)
+        add_story(conn, f"Свежая {i}", 5, now=at_baku(14))
     assert instagram.run(conn, api(sent), at_baku(14))["instagram"] == 1
 
 
 def test_feed_mode_posts_one_carousel(conn, monkeypatch):
     monkeypatch.setattr(config, "INSTAGRAM_MODE", "feed")
-    fill(conn)
+    fill(conn, now=at_baku(14))
     sent = []
     assert instagram.run(conn, api(sent), at_baku(14))["instagram"] == 1
     posts = [s for s in sent if "form" in s]

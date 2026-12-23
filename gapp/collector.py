@@ -13,7 +13,7 @@ import feedparser
 import httpx
 import yaml
 
-from . import config, db, digest, english, facebook, info, instagram, outages, recap, scrape, streets, telegram, trends, videos
+from . import config, db, digest, english, facebook, info, instagram, netclient, outages, recap, scrape, streets, telegram, trends, videos
 from .textutil import (
     LANGS,
     canonical_url,
@@ -451,11 +451,7 @@ def fetch_feed(client: httpx.Client, feed) -> tuple[str, bytes | None, dict]:
 def collect_once(conn: sqlite3.Connection, client: httpx.Client | None = None) -> dict:
     """Один обход всех лент. Ошибка одной ленты не останавливает остальные."""
     own_client = client is None
-    client = client or httpx.Client(
-        headers={"User-Agent": config.USER_AGENT},
-        timeout=20,
-        follow_redirects=True,
-    )
+    client = client or netclient.make_client()
     stats = {"new": 0, "joined": 0, "duplicate": 0, "skipped": 0, "failed_feeds": 0}
     robots = scrape.Robots(client, config.USER_AGENT)
     conn.execute("DELETE FROM seen_urls WHERE seen_at < ?", (iso(now_utc() - timedelta(days=30)),))

@@ -41,6 +41,9 @@ services:
       # Разбор объявлений об отключениях света, воды и газа. Выключить: GAPP_OUTAGES=0.
       GAPP_OUTAGES: ${GAPP_OUTAGES:-1}
       GAPP_OUTAGES_AI: ${GAPP_OUTAGES_AI:-1}
+      # Сайты, чьи статьи берутся через другой сервер (защита Oxu.az проверяет сеть Hetzner).
+      # Пример: GAPP_FETCH_PROXY=oxu.az=http://1.2.3.4:8888. Пусто: всё напрямую.
+      GAPP_FETCH_PROXY: ${GAPP_FETCH_PROXY:-}
     volumes:
       - data:/data
   caddy:

@@ -1,5 +1,5 @@
 """Страницы раздела отключений (az и ru), sitemap и блок на странице новости."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,7 +23,8 @@ def client(tmp_path, monkeypatch):
     conn = db.connect()
     conn.execute("INSERT INTO sources(id, name, site, lang) VALUES(1, 'Report (az)', 'https://report.az', 'az')")
     conn.execute("INSERT INTO sources(id, name, site, lang, title) VALUES(2, 'APA (az)', 'https://apa.az', 'az', 'APA')")
-    pub = NOW - timedelta(minutes=50)
+    # «Bu gün» в тексте: новость должна выйти сегодня по Баку, и в первый час после полуночи тоже.
+    pub = max(NOW - timedelta(minutes=50), datetime.combine(TODAY, time(), kesinti.TZ) + timedelta(seconds=1))
     for sid, url in ((1, "https://report.az/energetika/x"), (2, "https://apa.az/y")):
         ingest(conn, sid, {"title": "Bakının bəzi ərazilərində işıq olmayacaq", "url": url, "summary": "", "image": "",
                            "rubric": "raznoe", "published_at": pub, "body": BODY}, NOW)

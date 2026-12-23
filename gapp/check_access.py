@@ -12,7 +12,7 @@ import feedparser
 import httpx
 import yaml
 
-from . import config, scrape
+from . import config, netclient, scrape
 
 # Заголовки ответа, по которым видно, кто отказал: сам сайт или защита перед ним.
 SHOW_HEADERS = ("server", "cf-ray", "cf-mitigated", "cf-cache-status", "x-cache", "retry-after")
@@ -54,8 +54,9 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit("Пример: python -m gapp.check_access Oxu.az")
     target = " ".join(argv)
     print(f"User-Agent: {config.USER_AGENT}")
-    with httpx.Client(headers={"User-Agent": config.USER_AGENT}, timeout=20,
-                      follow_redirects=True) as client:
+    for host, proxy in config.FETCH_PROXIES.items():
+        print(f"Через другой сервер: {host} → {proxy.split('@')[-1]}")
+    with netclient.make_client() as client:
         articles = []
         if target.startswith(("http://", "https://")):
             articles.append(target)
@@ -88,8 +89,11 @@ def main(argv: list[str] | None = None) -> None:
                 print("ИТОГ: сайт пускает бота, полный текст забирается." if text else
                       "ИТОГ: страница открылась, но текст не найден, нужна доработка разбора.")
             elif resp.status_code in (401, 403, 429, 503):
+                challenge = resp.headers.get("cf-mitigated") == "challenge"
                 print("ИТОГ: сайт отказывает боту. Нужно, чтобы издание добавило в белый список "
-                      "наш User-Agent (GappBot) или IP-адрес сервера.")
+                      "наш User-Agent (GappBot) или IP-адрес сервера."
+                      + (" Cloudflare проверяет всю сеть хостинга: можно брать статьи через другой "
+                         "сервер (GAPP_FETCH_PROXY)." if challenge else ""))
             else:
                 print(f"ИТОГ: неожиданный ответ {resp.status_code}.")
         if not articles:

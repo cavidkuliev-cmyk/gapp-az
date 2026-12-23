@@ -9,13 +9,12 @@
 import re
 import sys
 
-import httpx
 
-from . import config, db, scrape
+from . import config, db, netclient, scrape
 
 
 def main(url: str) -> None:
-    with httpx.Client(headers={"User-Agent": config.USER_AGENT}, timeout=20, follow_redirects=True) as client:
+    with netclient.make_client() as client:
         resp = client.get(url)
     print(f"HTTP {resp.status_code}, {len(resp.text)} символов")
     text, media = scrape.article_content(resp.text, str(resp.url))

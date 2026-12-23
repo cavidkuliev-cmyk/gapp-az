@@ -150,6 +150,21 @@ def youtube_embed(url: str) -> str | None:
     return f"https://www.youtube.com/embed/{m.group(1)}" + (f"?start={start.group(1)}" if start else "")
 
 
+_INSTAGRAM_POST = re.compile(r"^https?://(?:www\.)?instagram\.com/(?:[\w.]+/)?(p|reel|tv)/([\w-]+)", re.I)
+_TIKTOK_VIDEO = re.compile(r"^https?://(?:www\.)?tiktok\.com/@[\w.-]+/video/(\d+)", re.I)
+
+
+def social_embed(url: str) -> str | None:
+    """Пост или ролик Instagram, ролик TikTok → адрес их встраиваемого плеера."""
+    m = _INSTAGRAM_POST.match(url.strip())
+    if m:
+        return f"https://www.instagram.com/{m.group(1).lower()}/{m.group(2)}/embed/"
+    m = _TIKTOK_VIDEO.match(url.strip())
+    if m:
+        return f"https://www.tiktok.com/embed/v2/{m.group(1)}"
+    return None
+
+
 def media_item(item: dict) -> dict:
     """Как показать вложение: фото, встроенный плеер, файл видео или просто ссылка."""
     url = item.get("url", "")
@@ -160,6 +175,9 @@ def media_item(item: dict) -> dict:
         return {"kind": "embed", "url": youtube}
     if url.startswith(_EMBED_PREFIXES):
         return {"kind": "embed", "url": url}
+    social = social_embed(url)
+    if social:
+        return {"kind": "embed", "url": social, "tall": True}
     if urlsplit(url).path.lower().endswith((".mp4", ".webm")):
         return {"kind": "file", "url": url}
     return {"kind": "link", "url": url}

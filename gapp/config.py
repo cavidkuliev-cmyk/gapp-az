@@ -7,6 +7,14 @@ DB_PATH = Path(os.environ.get("GAPP_DB", BASE_DIR / "data" / "gapp.db"))
 SOURCES_PATH = Path(os.environ.get("GAPP_SOURCES", BASE_DIR / "sources.yaml"))
 SITE_URL = os.environ.get("GAPP_SITE_URL", "https://gapp.az").rstrip("/")
 USER_AGENT = os.environ.get("GAPP_USER_AGENT", "GappBot/1.0 (+https://gapp.az/bot)")
+# Сайты, чьи страницы забираются через другой сервер, потому что их защита проверяет всю
+# сеть хостинга (Cloudflare на Oxu.az и сеть Hetzner). Бот и там представляется как GappBot.
+# Формат: "oxu.az=http://1.2.3.4:8888", несколько через запятую.
+FETCH_PROXIES = {
+    host.strip().lower(): proxy.strip()
+    for host, _, proxy in (part.partition("=") for part in os.environ.get("GAPP_FETCH_PROXY", "").split(","))
+    if host.strip() and proxy.strip()
+}
 # Пауза между полными обходами лент, секунды.
 POLL_INTERVAL = int(os.environ.get("GAPP_POLL_INTERVAL", "180"))
 # Окно, в котором новости склеиваются в один сюжет, часы.
