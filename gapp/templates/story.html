@@ -23,7 +23,7 @@
 {% for b in full.blocks %}
 {% if b.kind == "p" %}<p>{{ b.text }}</p>
 {% elif b.kind == "image" %}<img src="{{ b.url }}" alt="{{ story.title if loop.index0 == full.first_image else '' }}" {% if loop.index0 == full.first_image %}fetchpriority="high"{% else %}loading="lazy"{% endif %} referrerpolicy="no-referrer">
-{% elif b.kind == "embed" %}<div class="video"><iframe src="{{ b.url }}" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen title="{{ story.title }}"></iframe></div>
+{% elif b.kind == "embed" %}<div class="video"><iframe src="{{ b.url }}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="{{ story.title }}"></iframe></div>
 {% elif b.kind == "file" %}<video src="{{ b.url }}" controls preload="none" playsinline></video>
 {% else %}<p class="muted"><a href="{{ b.url }}" rel="noopener noreferrer" style="color:#1a5fd0">{{ b.url }}</a></p>{% endif %}
 {% endfor %}
