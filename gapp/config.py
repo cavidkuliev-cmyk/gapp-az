@@ -7,6 +7,9 @@ DB_PATH = Path(os.environ.get("GAPP_DB", BASE_DIR / "data" / "gapp.db"))
 SOURCES_PATH = Path(os.environ.get("GAPP_SOURCES", BASE_DIR / "sources.yaml"))
 SITE_URL = os.environ.get("GAPP_SITE_URL", "https://gapp.az").rstrip("/")
 USER_AGENT = os.environ.get("GAPP_USER_AGENT", "GappBot/1.0 (+https://gapp.az/bot)")
+# Адреса, с которых ходит GappBot: публикуются на gapp.az/bot и gapp.az/bot/ips.txt,
+# чтобы сайты и Cloudflare (Verified Bots) могли проверить, что запрос пришёл от нас.
+BOT_IPS = [ip.strip() for ip in os.environ.get("GAPP_BOT_IPS", "5.222.15.10").split(",") if ip.strip()]
 # Сайты, чьи страницы забираются через другой сервер, потому что их защита проверяет всю
 # сеть хостинга (Cloudflare на Oxu.az и сеть Hetzner). Бот и там представляется как GappBot.
 # Формат: "oxu.az=http://1.2.3.4:8888", несколько через запятую.

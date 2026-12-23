@@ -111,3 +111,18 @@ def test_instagram_reel_in_article_is_embedded():
     assert web.social_embed("https://www.tiktok.com/@news.az/video/7300000000000000000") == \
         "https://www.tiktok.com/embed/v2/7300000000000000000"
     assert web.social_embed("https://www.instagram.com/oxu.az/") is None
+
+
+def test_bot_page_lists_user_agent_and_ips(tmp_path, monkeypatch):
+    """gapp.az/bot: по ней сайты и Cloudflare (Verified Bots) проверяют, что запрос от GappBot."""
+    from fastapi.testclient import TestClient
+    from gapp import db
+    from gapp.web import app
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "t.db")
+    db.connect().close()
+    monkeypatch.setattr(config, "BOT_IPS", ["5.222.15.10", "2a01:4f9::1"])
+    client = TestClient(app)
+    page = client.get("/bot")
+    assert page.status_code == 200
+    assert config.USER_AGENT in page.text and "5.222.15.10" in page.text and "robots.txt" in page.text
+    assert client.get("/bot/ips.txt").text == "5.222.15.10\n2a01:4f9::1\n"
