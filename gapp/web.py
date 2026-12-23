@@ -136,11 +136,28 @@ _EMBED_PREFIXES = (
 )
 
 
+_YOUTUBE_ID = re.compile(
+    r"^(?:https?:)?//(?:(?:www\.|m\.)?youtube(?:-nocookie)?\.com/(?:embed/|shorts/|live/|v/|watch\?(?:.*&)?v=)|youtu\.be/)"
+    r"([A-Za-z0-9_-]{11})", re.I)
+
+
+def youtube_embed(url: str) -> str | None:
+    """Любая ссылка на ролик YouTube → адрес встраиваемого плеера (или None, если это не ролик)."""
+    m = _YOUTUBE_ID.match(url.strip())
+    if not m:
+        return None
+    start = re.search(r"[?&#](?:t|start)=(\d+)s?(?:&|$)", url)
+    return f"https://www.youtube.com/embed/{m.group(1)}" + (f"?start={start.group(1)}" if start else "")
+
+
 def media_item(item: dict) -> dict:
     """Как показать вложение: фото, встроенный плеер, файл видео или просто ссылка."""
     url = item.get("url", "")
     if item.get("type") == "image":
         return {"kind": "image", "url": url}
+    youtube = youtube_embed(url)
+    if youtube:
+        return {"kind": "embed", "url": youtube}
     if url.startswith(_EMBED_PREFIXES):
         return {"kind": "embed", "url": url}
     if urlsplit(url).path.lower().endswith((".mp4", ".webm")):

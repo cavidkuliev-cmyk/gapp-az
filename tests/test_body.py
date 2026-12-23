@@ -190,6 +190,8 @@ def test_story_page_shows_full_text_photo_and_video(conn):
     assert "Хвост статьи." in page and "<p>Короткий анонс" not in page
     assert 'src="https://s.az/img/a.jpg"' in page and 'src="https://s.az/img/b.jpg"' in page
     assert 'src="https://www.youtube.com/embed/zzz"' in page
+    # Без адреса страницы YouTube показывает «Ошибка 153»: плееру нужен Referer.
+    assert 'referrerpolicy="strict-origin-when-cross-origin"' in page
     assert "evil.example" not in page                       # посторонние вставки не показываются
     assert "Источник: <b>Сайт</b>" in page and 'href="https://s.az/news/1"' in page
     assert "<станцию>" not in page                         # разметка из заголовков не попадает на страницу
@@ -379,3 +381,20 @@ def test_photo_under_linked_heading_is_a_card_even_without_block_title():
 <p>{PARA}</p></article></body></html>"""
     _, media = scrape.article_content(page, "https://s.az/news/1")
     assert [m["url"] for m in media] == ["https://s.az/media/main.jpg"]
+
+
+@pytest.mark.parametrize("url, expected", [
+    ("https://www.youtube.com/embed/abcdefghijk?rel=0", "https://www.youtube.com/embed/abcdefghijk"),
+    ("http://youtube.com/embed/abcdefghijk", "https://www.youtube.com/embed/abcdefghijk"),
+    ("https://youtu.be/abcdefghijk?t=30", "https://www.youtube.com/embed/abcdefghijk?start=30"),
+    ("https://m.youtube.com/watch?feature=share&v=abcdefghijk", "https://www.youtube.com/embed/abcdefghijk"),
+    ("https://www.youtube.com/shorts/abcdefghijk", "https://www.youtube.com/embed/abcdefghijk"),
+])
+def test_youtube_links_become_embedded_players(url, expected):
+    from gapp.web import media_item
+    assert media_item({"type": "video", "url": url}) == {"kind": "embed", "url": expected}
+
+
+def test_non_video_youtube_links_stay_links():
+    from gapp.web import media_item
+    assert media_item({"type": "video", "url": "https://www.youtube.com/channel/UCabc"})["kind"] == "link"
