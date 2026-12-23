@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<main class="cols">
+<article class="story">
+<h1>GappBot</h1>
+<p>GappBot is the crawler of <a href="/">Gapp.az</a>, a news aggregator for Azerbaijan. It reads the RSS feeds, news sitemaps and article pages of Azerbaijani news outlets and shows each story on Gapp.az with the outlet's name and a link to the original article.</p>
+
+<h2 id="identity">How to recognise GappBot</h2>
+<ul>
+<li>User agent: <code>{{ user_agent }}</code></li>
+<li>IP addresses: {% for ip in bot_ips %}<code>{{ ip }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. Machine-readable list: <a href="/bot/ips.txt">gapp.az/bot/ips.txt</a>.</li>
+<li>GappBot always sends this user agent and never presents itself as a browser or as another bot.</li>
+</ul>
+
+<h2 id="behaviour">What GappBot does</h2>
+<ul>
+<li>It follows <code>robots.txt</code>. To keep GappBot out, add <code>User-agent: GappBot</code> and <code>Disallow: /</code>.</li>
+<li>It checks a site's feeds about every {{ poll_minutes }} minutes and opens at most {{ per_site }} new article pages per site per pass, so a site gets a few requests a minute at most.</li>
+<li>It only reads public pages. It does not log in, submit forms, run JavaScript or download images and videos: photos and videos on Gapp.az are shown from the outlet's own servers.</li>
+<li>It does not try to get around blocks, captchas or challenges. If a site refuses it, GappBot stops and we ask the outlet.</li>
+</ul>
+
+<h2 id="contact">Contact</h2>
+<p>Questions, complaints, or a request to stop crawling your site or remove your materials: <a href="mailto:info@gapp.az">info@gapp.az</a>. We switch a source off on request.</p>
+
+<h2 id="ru">По-русски</h2>
+<p>GappBot собирает новости азербайджанских изданий для агрегатора Gapp.az: читает RSS-ленты, новостные карты сайтов и страницы статей, соблюдает robots.txt, не маскируется под браузер и не обходит защиту. Представляется как <code>{{ user_agent }}</code>, ходит с адресов {% for ip in bot_ips %}<code>{{ ip }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. Связь и просьбы отключить сайт: <a href="mailto:info@gapp.az">info@gapp.az</a>.</p>
+</article>
+</main>
+{% endblock %}

@@ -1080,11 +1080,19 @@ def about_en(request: Request):
 
 @app.get("/bot", response_class=HTMLResponse)
 def bot(request: Request):
+    """Страница бота: кто он, User-Agent, адреса, правила. По ней сайты и Cloudflare проверяют GappBot."""
     return render(
-        request, "about.html", title="О боте GappBot | Gapp.az",
-        description="GappBot читает открытые RSS-ленты изданий для агрегатора Gapp.az.",
-        canonical="/bot",
+        request, "bot.html", title="GappBot, the Gapp.az news crawler | Gapp.az",
+        description="GappBot collects news for the Gapp.az aggregator: user agent, IP addresses, robots.txt, contact.",
+        canonical="/bot", user_agent=config.USER_AGENT, bot_ips=config.BOT_IPS,
+        per_site=config.BODY_FETCH_PER_SITE, poll_minutes=max(1, config.POLL_INTERVAL // 60),
     )
+
+
+@app.get("/bot/ips.txt", include_in_schema=False)
+def bot_ips():
+    """Список адресов GappBot, по одному в строке."""
+    return PlainTextResponse("\n".join(config.BOT_IPS) + "\n", headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.get("/ig/{name}", include_in_schema=False)
