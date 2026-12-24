@@ -1,4 +1,5 @@
 """Сайт: серверный HTML без клиентского JavaScript."""
+import ipaddress
 import json
 import re
 import time
@@ -1139,10 +1140,28 @@ def bot(request: Request):
     )
 
 
+_BOT_IPS_CREATED = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def bot_ip_prefixes() -> list[dict]:
+    """Адреса GappBot в формате списка Googlebot: {"ipv4Prefix": "1.2.3.4/32"} или {"ipv6Prefix": ...}."""
+    prefixes = []
+    for ip in config.BOT_IPS:
+        try:
+            net = ipaddress.ip_network(ip, strict=False)
+        except ValueError:
+            continue
+        prefixes.append({f"ipv{net.version}Prefix": str(net)})
+    return prefixes
+
+
 @app.get("/bot/ips.txt", include_in_schema=False)
+@app.get("/bot/ips.json", include_in_schema=False)
 def bot_ips():
-    """Список адресов GappBot, по одному в строке."""
-    return PlainTextResponse("\n".join(config.BOT_IPS) + "\n", headers={"Cache-Control": "public, max-age=3600"})
+    """Список адресов GappBot в JSON (так его просит Cloudflare Verified Bots). Адрес .txt оставлен,
+    потому что он уже указан в заявке; /bot/ips.json отдаёт то же самое."""
+    body = json.dumps({"creationTime": _BOT_IPS_CREATED, "prefixes": bot_ip_prefixes()}, indent=2) + "\n"
+    return Response(body, media_type="application/json", headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.get("/ig/{name}", include_in_schema=False)
