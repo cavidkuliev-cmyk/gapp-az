@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import admin, config, db, digest, info, kesinti, scrape, textutil, trends, views
+from . import admin, config, db, digest, info, kesinti, namaz, scrape, textutil, trends, views
 from .textutil import slugify
 
 BAKU = timezone(timedelta(hours=4))
@@ -1063,6 +1063,56 @@ def info_az(request: Request):
     return info_page(request, "az")
 
 
+# --- Время намаза по городам (gapp/namaz.py): расчёт на месте, без внешних запросов ---
+def namaz_page(request: Request, lang: str, slug: str = namaz.DEFAULT):
+    if slug not in namaz.BY_SLUG:
+        raise HTTPException(404)
+    if request.url.path.rstrip("/") != namaz.path(slug, lang):        # /namaz/baki → /namaz
+        return RedirectResponse(namaz.path(slug, lang), status_code=301)
+    L, N = config.I18N[lang], namaz.T[lang]
+    now = datetime.now(timezone.utc)
+    day = namaz.today(now)
+    t = namaz.city_times(slug, day)
+    label = namaz.date_label(day, L["months"])
+    city_in = namaz.city_name(slug, lang, "in")
+    fill = {k: namaz.hhmm(v) for k, v in t.items()}
+    rows = []
+    for n in range(namaz.DAYS):
+        d = day + timedelta(days=n)
+        rows.append({"label": f"{L['weekdays'][d.weekday()]} {d.day:02d}.{d.month:02d}", "today": n == 0,
+                     "times": [namaz.hhmm(v) for v in namaz.city_times(slug, d).values()]})
+    next_key, next_at = namaz.next_prayer(slug, now)
+    with db.session() as conn:
+        views.count(conn, request, section="namaz")
+    crumbs = [(N["section"], namaz.path(namaz.DEFAULT, lang))]
+    if slug != namaz.DEFAULT:
+        crumbs.append((namaz.city_name(slug, lang), namaz.path(slug, lang)))
+    response = render(
+        request, "namaz.html", lang, N=N, names=namaz.NAMES[lang], prayers=namaz.PRAYERS, today_times=fill,
+        rows=rows, next_name=namaz.NAMES[lang][next_key], next_at=namaz.hhmm(next_at), slug=slug,
+        h1=N["h1"].format(city=city_in, date=label),
+        cities=[(c[0], namaz.city_name(c[0], lang), namaz.path(c[0], lang)) for c in namaz.CITIES],
+        title=N["title"].format(city=city_in, date=label),
+        description=N["desc"].format(city=city_in, date=label, **fill),
+        canonical=namaz.path(slug, lang), crumbs=crumbs,
+        alternates={code: namaz.path(slug, code) for code in config.LANGS},
+    )
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return response
+
+
+@app.get("/namaz", response_class=HTMLResponse)
+@app.get("/namaz/{slug}", response_class=HTMLResponse)
+def namaz_ru(request: Request, slug: str = namaz.DEFAULT):
+    return namaz_page(request, "ru", slug)
+
+
+@app.get("/az/namaz-vaxti", response_class=HTMLResponse)
+@app.get("/az/namaz-vaxti/{slug}", response_class=HTMLResponse)
+def namaz_az(request: Request, slug: str = namaz.DEFAULT):
+    return namaz_page(request, "az", slug)
+
+
 @app.get("/o-proekte", response_class=HTMLResponse)
 def about(request: Request):
     return about_page(request, "ru")
@@ -1136,6 +1186,7 @@ def sitemap():
         urls.append(f"<url><loc>{config.SITE_URL}{L['home']}</loc></url>")
         urls.append(f"<url><loc>{config.SITE_URL}{L['main_news']}</loc></url>")
         urls.append(f"<url><loc>{config.SITE_URL}{L['info']}</loc></url>")
+        urls += [f"<url><loc>{config.SITE_URL}{namaz.path(c[0], code)}</loc></url>" for c in namaz.CITIES]
         urls.append(f"<url><loc>{config.SITE_URL}{L['digest']}</loc></url>")
         urls.append(f"<url><loc>{config.SITE_URL}{L['trends_path']}</loc></url>")
         urls += [f"<url><loc>{config.SITE_URL}{L['rubric']}{slug}</loc></url>" for slug, _ in L["rubrics"]]

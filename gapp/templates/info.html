@@ -19,6 +19,7 @@
 <p class="muted">{{ L.wind }} {{ weather.wind }} {{ L.ms }}, {{ L.humidity }} {{ weather.humidity|round|int }}%</p>
 <div class="cards">{% for d in days %}<div><b>{{ d.label }}</b><br>{{ "%+d"|format(d.max|round|int) }}° / {{ "%+d"|format(d.min|round|int) }}°<br><span class="muted">{{ d.text }}</span></div>{% endfor %}</div>
 {% else %}<p>{{ L.no_data }}</p>{% endif %}
+<p><a href="{{ '/az/namaz-vaxti' if lang == 'az' else '/namaz' }}">{{ 'Bakıda namaz vaxtı' if lang == 'az' else 'Время намаза в Баку' }} →</a></p>
 <p class="muted" style="margin-top:14px">{{ L.info_src }}</p>
 </main>
 {% endblock %}

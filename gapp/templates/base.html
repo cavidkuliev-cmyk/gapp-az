@@ -100,6 +100,8 @@ a{color:inherit;text-decoration:none}a:hover{color:#1a5fd0}
 .up{color:#c0392b}.down{color:#1e8449}
 .now{font-size:34px;font-weight:700;margin:6px 0}.cards{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .cards div{background:#fff;padding:8px 12px;min-width:112px}
+.info tr.on td,.info tr.on th{background:#fff7e0;font-weight:700}.info .wide{max-width:none}.info .scroll{overflow-x:auto}
+.cities{display:flex;flex-wrap:wrap;gap:6px 14px;padding:0;list-style:none}
 .share{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0 4px}
 .share a{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:4px;color:#fff;font-size:14px;font-weight:600}
 .share a:hover{color:#fff;opacity:.9}.share svg{width:16px;height:16px;fill:#fff}
@@ -149,6 +151,7 @@ a{color:inherit;text-decoration:none}a:hover{color:#1a5fd0}
 <a href="{{ L.digest }}">{{ L.digest_link }}</a>
 <a href="{{ L.trends_path }}">{{ L.trends }}</a>
 <a href="{{ L.info }}">{{ L.info_link }}</a>
+<a href="{{ '/az/namaz-vaxti' if lang == 'az' else '/namaz' }}">{{ 'Namaz vaxtı' if lang == 'az' else 'Время намаза' }}</a>
 <a href="{{ '/az/kesinti' if lang == 'az' else '/otklyucheniya' }}">{{ 'İşıq, su, qaz kəsintiləri' if lang == 'az' else 'Отключения света, воды и газа' }}</a>
 <a href="/video">{{ L.video }}</a>
 <a href="{{ L.rss }}">RSS</a>
