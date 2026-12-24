@@ -125,4 +125,7 @@ def test_bot_page_lists_user_agent_and_ips(tmp_path, monkeypatch):
     page = client.get("/bot")
     assert page.status_code == 200
     assert config.USER_AGENT in page.text and "5.222.15.10" in page.text and "robots.txt" in page.text
-    assert client.get("/bot/ips.txt").text == "5.222.15.10\n2a01:4f9::1\n"
+    for url in ("/bot/ips.txt", "/bot/ips.json"):
+        resp = client.get(url)
+        assert resp.headers["content-type"].startswith("application/json")
+        assert resp.json()["prefixes"] == [{"ipv4Prefix": "5.222.15.10/32"}, {"ipv6Prefix": "2a01:4f9::1/128"}]

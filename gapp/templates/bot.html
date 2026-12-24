@@ -8,11 +8,12 @@
 <h2 id="identity">How to recognise GappBot</h2>
 <ul>
 <li>User agent: <code>{{ user_agent }}</code></li>
-<li>IP addresses: {% for ip in bot_ips %}<code>{{ ip }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. Machine-readable list: <a href="/bot/ips.txt">gapp.az/bot/ips.txt</a>.</li>
+<li>IP addresses: {% for ip in bot_ips %}<code>{{ ip }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. Machine-readable list (JSON): <a href="/bot/ips.txt">gapp.az/bot/ips.txt</a>.</li>
 <li>GappBot always sends this user agent and never presents itself as a browser or as another bot.</li>
 </ul>
 
 <h2 id="behaviour">What GappBot does</h2>
+<p>GappBot is a feed fetcher used for news data collection: it collects headlines, article text and links from news feeds and sitemaps for the Gapp.az aggregator. It is not a search engine, an AI training crawler or a monitoring tool.</p>
 <ul>
 <li>It follows <code>robots.txt</code>. To keep GappBot out, add <code>User-agent: GappBot</code> and <code>Disallow: /</code>.</li>
 <li>It checks a site's feeds about every {{ poll_minutes }} minutes and opens at most {{ per_site }} new article pages per site per pass, so a site gets a few requests a minute at most.</li>
