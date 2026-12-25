@@ -295,6 +295,8 @@ class _BodyParser(HTMLParser):
         self._skip = 0
         self._para: list[str] | None = None
         self._para_link = 0                      # сколько знаков абзаца внутри ссылок <a>
+        self._lists: list[list] = []             # открытые <ol>/<ul>: [тег, номер пункта]
+        self._li_bare = False                    # абзац пункта списка пока без текста, только «1.»
         # Текст вне <p>: строки, разделённые <br> и блоками. Нужен сайтам, где статья без абзацев <p>.
         self.loose: dict[int, list[str]] = {}
         self.loose_seq: dict[int, int] = {}
@@ -369,14 +371,27 @@ class _BodyParser(HTMLParser):
                 (a.get("class") or "") + " " + (a.get("id") or "")):
             self._chrome += 1
             self._chrome_at.append(len(self.stack) - 1)
+        if tag in ("ol", "ul"):
+            self._lists.append([tag, 0])
         if tag in _SKIP_TAGS:
             self._skip += 1
+        elif tag == "li" and not self._skip:
+            # Пункт списка это абзац: топ фильмов, перечень мер. «1.» у нумерованного, «•» у обычного.
+            self._flush()
+            prefix = "• "
+            if self._lists and self._lists[-1][0] == "ol":
+                self._lists[-1][1] += 1
+                prefix = f"{self._lists[-1][1]}. "
+            self._para = [prefix]
+            self._li_bare = True
         elif tag == "p" and not self._skip:
+            if self._para is not None and self._li_bare:
+                return  # <li><p>текст</p></li>: номер пункта остаётся в начале абзаца
             self._flush()
             self._para = []
 
     def _flush(self):
-        if self._para is not None:
+        if self._para is not None and not self._li_bare:
             text = clean_text("".join(self._para))
             # Абзац, который целиком (почти) ссылка, это карточка другой новости в ленте, а не текст статьи.
             if len(text) >= 2 and self._para_link < 0.6 * len(text):
@@ -387,6 +402,7 @@ class _BodyParser(HTMLParser):
                 self.last_seq[self._block()] = self.seq
         self._para = None
         self._para_link = 0
+        self._li_bare = False
 
     def _flush_line(self):
         text = clean_text("".join(self._line))
@@ -408,7 +424,7 @@ class _BodyParser(HTMLParser):
             self._heading_end()
         if tag in _LINE_BREAKS:
             self._flush_line()
-        if tag == "p":
+        if tag in ("p", "li"):
             self._flush()
         for pos in range(len(self.stack) - 1, -1, -1):
             if self.stack[pos][0] == tag:
@@ -419,8 +435,10 @@ class _BodyParser(HTMLParser):
                         self._chrome -= 1
                     if closed == "a" and self._links:
                         self._links.pop()
-                    if closed == "p":
+                    if closed in ("p", "li"):
                         self._flush()
+                    if closed in ("ol", "ul") and self._lists:
+                        self._lists.pop()
                 while self._chrome_at and self._chrome_at[-1] >= pos:
                     self._chrome_at.pop()
                     self._chrome -= 1
@@ -449,6 +467,8 @@ class _BodyParser(HTMLParser):
     def handle_data(self, data):
         if self._para is not None and not self._skip:
             self._para.append(data)
+            if data.strip():
+                self._li_bare = False
             if self._links:
                 self._para_link += len(data.strip())
         elif self._para is None and not self._skip and not self._chrome:

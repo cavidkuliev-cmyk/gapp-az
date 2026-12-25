@@ -398,3 +398,21 @@ def test_youtube_links_become_embedded_players(url, expected):
 def test_non_video_youtube_links_stay_links():
     from gapp.web import media_item
     assert media_item({"type": "video", "url": "https://www.youtube.com/channel/UCabc"})["kind"] == "link"
+
+
+def test_list_items_kept_in_article_text():
+    # Trend: «Самые кассовые фильмы»: названия в <ol><li>, без <p>. Раньше пропадали.
+    html = f"""<html><head><title>Кассовые фильмы</title></head><body>
+    <nav><ul><li><a href="/">Главная</a></li><li><a href="/life">Жизнь</a></li></ul></nav>
+    <div class="article"><p>{PARA}</p><p><strong>Зарубежные фильмы</strong></p>
+    <ol><li>"Человек-паук: Новый день" – режиссёр Дестин Дэниел Креттон.</li>
+    <li><p>"Одиссея" – режиссёр Кристофер Нолан.</p></li></ol>
+    <ul><li>Мультфильмы тоже в списке</li><li></li></ul>
+    <ul><li><a href="/news/1">Другая новость со ссылкой на соседнюю статью</a></li></ul>
+    <p>{PARA}</p></div></body></html>"""
+    text = scrape.article_body(html).split("\n")
+    assert '1. "Человек-паук: Новый день" – режиссёр Дестин Дэниел Креттон.' in text
+    assert '2. "Одиссея" – режиссёр Кристофер Нолан.' in text
+    assert "• Мультфильмы тоже в списке" in text
+    assert not any("Главная" in p or "Другая новость" in p or p.strip() in ("•", "1.") for p in text)
+    assert text.index("Зарубежные фильмы") < text.index('2. "Одиссея" – режиссёр Кристофер Нолан.')
