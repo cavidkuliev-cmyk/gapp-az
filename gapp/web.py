@@ -122,7 +122,7 @@ def crumbs_ld(crumbs, L) -> list[dict]:
             for n, (name, path) in enumerate(items, 1)]
 
 
-templates.env.globals.update(crumbs_ld=crumbs_ld, site_url=config.SITE_URL, ga_id=config.GA_ID, telegram_public=config.TELEGRAM_PUBLIC, story_path=story_path, i18n=config.I18N)
+templates.env.globals.update(crumbs_ld=crumbs_ld, site_url=config.SITE_URL, ga_id=config.GA_ID, adsense_id=config.ADSENSE_ID, telegram_public=config.TELEGRAM_PUBLIC, story_path=story_path, i18n=config.I18N)
 admin.templates.env.globals["story_path"] = story_path
 
 
@@ -1184,6 +1184,14 @@ def robots():
         "User-agent: *\nDisallow: /poisk\nDisallow: /az/axtar\nDisallow: /admin\nDisallow: /ig/\n\n"
         f"Sitemap: {config.SITE_URL}/sitemap.xml\nSitemap: {config.SITE_URL}/news-sitemap.xml\n"
     )
+
+
+@app.get("/ads.txt", response_class=PlainTextResponse)
+def ads_txt():
+    pub = templates.env.globals.get("adsense_id") or ""
+    if not pub:
+        raise HTTPException(404)
+    return f"google.com, {pub.removeprefix('ca-')}, DIRECT, f08c47fec0942fa0\n"
 
 
 def _xml(body: str) -> Response:
