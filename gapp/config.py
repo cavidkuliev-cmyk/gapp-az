@@ -154,6 +154,16 @@ def clean_ga_id(value: str) -> str:
 
 GA_ID = clean_ga_id(os.environ.get("GAPP_GA_ID", ""))
 
+
+# Google AdSense: ID издателя вида ca-pub-1234567890123456 (можно pub-… или только цифры).
+# Пустая строка выключает рекламный код и /ads.txt. В админке кода нет.
+def clean_adsense_id(value: str) -> str:
+    m = re.fullmatch(r"(?:ca-)?(?:pub-)?(\d{10,20})", (value or "").strip())
+    return f"ca-pub-{m.group(1)}" if m else ""
+
+
+ADSENSE_ID = clean_adsense_id(os.environ.get("GAPP_ADSENSE_ID", ""))
+
 # Показывать ли на страницах новостей полный текст, фото и видео. Общий выключатель;
 # отдельному источнику показ отключается в sources.yaml строкой `full_text: false`.
 SHOW_FULL_TEXT = os.environ.get("GAPP_SHOW_FULL_TEXT", "1") not in ("0", "false", "no", "")
