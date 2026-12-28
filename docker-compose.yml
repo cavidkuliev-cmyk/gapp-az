@@ -43,6 +43,9 @@ services:
       # Разбор объявлений об отключениях света, воды и газа. Выключить: GAPP_OUTAGES=0.
       GAPP_OUTAGES: ${GAPP_OUTAGES:-1}
       GAPP_OUTAGES_AI: ${GAPP_OUTAGES_AI:-1}
+      # Автоблог /blog/avto: пересказы и переводы пресс-релизов (источники в blogs.yaml). Выключить: GAPP_BLOG=0.
+      GAPP_BLOG: ${GAPP_BLOG:-1}
+      GAPP_BLOG_DAILY_LIMIT: ${GAPP_BLOG_DAILY_LIMIT:-15}
       # Сайты, чьи статьи берутся через другой сервер (защита Oxu.az проверяет сеть Hetzner).
       # Пример: GAPP_FETCH_PROXY=oxu.az=http://1.2.3.4:8888. Пусто: всё напрямую.
       GAPP_FETCH_PROXY: ${GAPP_FETCH_PROXY:-}

@@ -135,6 +135,31 @@ EN_HOURLY_LIMIT = int(os.environ.get("GAPP_EN_HOURLY_LIMIT", "2"))   # за ча
 EN_PER_PASS = int(os.environ.get("GAPP_EN_PER_PASS", "4"))           # за один обход сборщика
 EN_WINDOW_HOURS = int(os.environ.get("GAPP_EN_WINDOW_HOURS", "24"))  # сюжеты не старше этого
 
+# Блоги /blog/... (gapp/blog.py): пересказы англоязычных автоизданий и переводы пресс-релизов на русский
+# и азербайджанский. Источники в blogs.yaml. Работают, только если задан ANTHROPIC_API_KEY. Выключить: GAPP_BLOG=0.
+BLOGS_PATH = Path(os.environ.get("GAPP_BLOGS", BASE_DIR / "blogs.yaml"))
+BLOG_ON = os.environ.get("GAPP_BLOG", "1") in ("1", "true", "yes")
+BLOG_MODEL = os.environ.get("GAPP_BLOG_MODEL", "claude-haiku-5-5")
+BLOG_DAILY_LIMIT = int(os.environ.get("GAPP_BLOG_DAILY_LIMIT", "15"))   # материалов (запросов к модели) за сутки
+BLOG_HOURLY_LIMIT = int(os.environ.get("GAPP_BLOG_HOURLY_LIMIT", "2"))  # за час: суточный предел на весь день
+BLOG_PER_PASS = int(os.environ.get("GAPP_BLOG_PER_PASS", "1"))          # за один обход сборщика
+BLOG_POLL_MINUTES = int(os.environ.get("GAPP_BLOG_POLL_MINUTES", "30"))  # как часто читать ленты блогов
+BLOG_MAX_AGE_HOURS = int(os.environ.get("GAPP_BLOG_MAX_AGE_HOURS", "48"))  # статьи старше этого не берём
+# Блоги: адрес → название и описание по языкам.
+BLOGS = {
+    "avto": {
+        "ru": {"name": "Автоблог", "h1": "Автоблог: новости мирового автопрома",
+               "desc": "Новинки, тест-драйвы и новости автопрома из ведущих мировых автоизданий и пресс-центров "
+                       "автопроизводителей, на русском языке.",
+               "lead": "Главное из мировых автоизданий и пресс-релизы автопроизводителей. Пересказы ведут на оригинал."},
+        "az": {"name": "Avtobloq", "h1": "Avtobloq: dünya avtomobil sənayesinin xəbərləri",
+               "desc": "Aparıcı dünya avtomobil nəşrlərindən və avtomobil istehsalçılarının mətbuat mərkəzlərindən "
+                       "yeniliklər, test-sürüşlər və sənaye xəbərləri, Azərbaycan dilində.",
+               "lead": "Dünya avtomobil nəşrlərindən əsas xəbərlər və istehsalçıların press-relizləri. "
+                       "Xülasələrdə orijinala keçid var."},
+    },
+}
+
 # Улицы и дома разбирает Claude, если задан ANTHROPIC_API_KEY. Только правила: GAPP_OUTAGES_AI=0.
 OUTAGES_AI = os.environ.get("GAPP_OUTAGES_AI", "1") not in ("0", "false", "no", "")
 OUTAGES_MODEL = os.environ.get("GAPP_OUTAGES_MODEL", "claude-haiku-5-5")
@@ -254,6 +279,15 @@ I18N = {
         "source_desc": "Все новости издания {name}, собранные на Gapp.az.",
         "foot": "Gapp.az собирает новости азербайджанских изданий и ведёт на сайт источника",
         "about_link": "О проекте", "rights": "Правообладателям", "bot": "О боте",
+        # блоги (/blog/...)
+        "blog": "/blog/", "blog_retell": "Пересказ материала {name}", "blog_press": "Пресс-релиз {name}",
+        "blog_orig": "Читать оригинал на сайте {name} (на английском)",
+        "blog_press_orig": "Оригинал пресс-релиза на сайте {name} (на английском)",
+        "blog_note": ("Пересказ подготовлен Gapp.az автоматически, с помощью ИИ, по материалу на английском языке. "
+                      "Подробности, фото и видео в оригинале."),
+        "blog_press_note": "Перевод пресс-релиза выполнен автоматически, с помощью ИИ. Официальный текст на английском по ссылке.",
+        "blog_more": "Ещё в разделе «{name}»", "blog_empty": "Первые материалы появятся в ближайшие часы.",
+        "blog_photo": "Фото: {name}", "blog_kind_press": "Пресс-релиз", "blog_press_h": "Пресс-релизы", "blog_kind_retell": "Пересказ",
     },
     "az": {
         "html_lang": "az", "locale": "az_AZ", "other": "ru",
@@ -311,6 +345,14 @@ I18N = {
         "source_desc": "Gapp.az-da toplanmış {name} nəşrinin bütün xəbərləri.",
         "foot": "Gapp.az Azərbaycan nəşrlərinin xəbərlərini toplayır və mənbənin saytına yönləndirir",
         "about_link": "Layihə haqqında", "rights": "Müəllif hüququ sahiblərinə", "bot": "Bot haqqında",
+        "blog": "/az/blog/", "blog_retell": "{name} materialının xülasəsi", "blog_press": "{name} press-relizi",
+        "blog_orig": "Orijinalı {name} saytında oxu (ingilis dilində)",
+        "blog_press_orig": "Press-relizin orijinalı {name} saytında (ingilis dilində)",
+        "blog_note": ("Xülasə ingilis dilindəki material əsasında Gapp.az tərəfindən süni intellekt vasitəsilə avtomatik "
+                      "hazırlanıb. Ətraflı məlumat, foto və video orijinaldadır."),
+        "blog_press_note": "Press-relizin tərcüməsi süni intellekt vasitəsilə avtomatik edilib. Rəsmi ingiliscə mətn keçiddədir.",
+        "blog_more": "«{name}» bölməsində daha", "blog_empty": "İlk materiallar yaxın saatlarda dərc olunacaq.",
+        "blog_photo": "Foto: {name}", "blog_kind_press": "Press-reliz", "blog_press_h": "Press-relizlər", "blog_kind_retell": "Xülasə",
     },
 }
 
