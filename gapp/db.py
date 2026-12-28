@@ -172,6 +172,24 @@ CREATE TABLE IF NOT EXISTS en_news (    -- короткие новости на 
     hidden INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS en_news_created ON en_news(created_at DESC);
+CREATE TABLE IF NOT EXISTS blog_posts (  -- блоги /blog/... (gapp/blog.py): пересказы и переводы пресс-релизов
+    id INTEGER PRIMARY KEY,
+    blog TEXT NOT NULL,                  -- адрес блога: avto
+    kind TEXT NOT NULL,                  -- retell (пересказ) или press (перевод пресс-релиза)
+    source TEXT NOT NULL,                -- издание или компания из blogs.yaml
+    url TEXT NOT NULL UNIQUE,            -- оригинал на английском
+    orig_title TEXT NOT NULL DEFAULT '',
+    orig_text TEXT NOT NULL DEFAULT '',  -- текст из ленты (для модели, на сайте не показывается)
+    image TEXT NOT NULL DEFAULT '',      -- фото пресс-релиза (только press), по ссылке
+    published_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT '',     -- '' ждёт, ok, dup (уже было), skip (не по теме), failed, old (не успели)
+    title_ru TEXT NOT NULL DEFAULT '', text_ru TEXT NOT NULL DEFAULT '', slug_ru TEXT NOT NULL DEFAULT '',
+    title_az TEXT NOT NULL DEFAULT '', text_az TEXT NOT NULL DEFAULT '', slug_az TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,            -- когда нашли в ленте
+    done_at TEXT NOT NULL DEFAULT '',    -- когда обработали (запрос к модели)
+    hidden INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS blog_posts_list ON blog_posts(blog, status, done_at DESC);
 CREATE TABLE IF NOT EXISTS seen_urls (
     url TEXT PRIMARY KEY,
     seen_at TEXT NOT NULL

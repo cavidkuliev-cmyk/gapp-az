@@ -1,0 +1,173 @@
+"""Блоги (/blog/avto): чтение лент, пересказы и переводы пресс-релизов через Claude API, без настоящих запросов."""
+from datetime import timedelta
+
+import httpx
+from fastapi.testclient import TestClient
+
+from gapp import blog, config
+from test_recap import NOW, api_error, conn, fake  # noqa: F401  (conn: фикстура)
+
+PUB = (NOW - timedelta(hours=2)).strftime("%a, %d %b %Y %H:%M:%S +0000")
+OLD = (NOW - timedelta(days=5)).strftime("%a, %d %b %Y %H:%M:%S +0000")
+LONG = "<p>" + "The new Corolla gets a hybrid engine with 196 horsepower and a bigger screen. " * 12 + "</p>"
+
+MAGAZINE_RSS = f"""<?xml version="1.0"?><rss version="2.0"><channel><title>Mag</title>
+<item><title>Mazda's Smallest SUV Could Return With Hybrid Power</title><link>https://mag.example/cx3</link>
+<pubDate>{PUB}</pubDate><description>Short teaser.</description></item>
+<item><title>Old news</title><link>https://mag.example/old</link><pubDate>{OLD}</pubDate></item>
+</channel></rss>"""
+PRESS_RSS = f"""<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel><title>Press</title>
+<item><title>2027 Toyota Corolla Hybrid Debuts</title><link>https://press.example/corolla</link><pubDate>{PUB}</pubDate>
+<content:encoded><![CDATA[<img src="https://press.example/img/corolla-front.jpg">{LONG}]]></content:encoded></item>
+</channel></rss>"""
+ARTICLE_PAGE = ("<html><body><article><h1>Mazda CX-3</h1>"
+                + "<p>Mazda is preparing a new small crossover with hybrid power for Europe and Japan in 2027.</p>" * 6
+                + "</article></body></html>")
+
+RETELL = ("HEADLINE_RU: Mazda может вернуть компактный кроссовер CX-3 с гибридом\n"
+          "TEXT_RU: Mazda готовит новое поколение самого маленького кроссовера марки. По данным издания, машина "
+          "получит гибридную установку и выйдет в Европе и Японии в 2027 году. Подробности о мощности пока не "
+          "раскрываются, но платформа будет общей с Mazda2.\n"
+          "HEADLINE_AZ: Mazda kompakt CX-3 krossoverini hibrid mühərriklə qaytara bilər\n"
+          "TEXT_AZ: Mazda markanın ən kiçik krossoverinin yeni nəslini hazırlayır. Avtomobil hibrid qurğu alacaq və "
+          "2027-ci ildə Avropa və Yaponiyada satışa çıxacaq. Gücü barədə hələ məlumat verilmir, platforma isə "
+          "Mazda2 ilə ortaq olacaq.")
+PRESS = ("HEADLINE_RU: Дебют Toyota Corolla Hybrid 2027 года\n"
+         "TEXT_RU:\nНовая Corolla получила гибридную установку мощностью 196 л.с. и увеличенный экран "
+         "мультимедийной системы.\n\nПродажи в США начнутся весной 2027 года, цены объявят ближе к старту продаж. "
+         "Компания также обновила системы помощи водителю.\n"
+         "HEADLINE_AZ: 2027 Toyota Corolla Hybrid təqdim olundu\n"
+         "TEXT_AZ:\nYeni Corolla 196 a.g. gücündə hibrid qurğu və daha böyük multimedia ekranı alıb.\n\n"
+         "ABŞ-da satışlar 2027-ci ilin yazında başlayacaq, qiymətlər satış ərəfəsində açıqlanacaq. Şirkət sürücüyə "
+         "kömək sistemlərini də yeniləyib.")
+SOURCES = [{"blog": "avto", "kind": "retell", "name": "Mag", "feed": "https://mag.example/rss"},
+           {"blog": "avto", "kind": "press", "name": "Toyota", "feed": "https://press.example/feed"}]
+
+
+class FakeHttp:
+    def __init__(self, pages):
+        self.pages, self.calls = pages, []
+
+    def get(self, url, **kw):
+        self.calls.append(url)
+        if url not in self.pages:
+            return httpx.Response(404, request=httpx.Request("GET", url))
+        return httpx.Response(200, content=self.pages[url].encode(), request=httpx.Request("GET", url))
+
+
+class AllowAll:
+    def allowed(self, url):
+        return True
+
+
+def http():
+    return FakeHttp({"https://mag.example/rss": MAGAZINE_RSS, "https://press.example/feed": PRESS_RSS,
+                     "https://mag.example/cx3": ARTICLE_PAGE})
+
+
+def setup(conn, monkeypatch, limit=10):
+    monkeypatch.setattr(config, "BLOG_ON", True)
+    monkeypatch.setattr(config, "BLOG_PER_PASS", limit)
+    monkeypatch.setattr(config, "BLOG_HOURLY_LIMIT", limit)
+    monkeypatch.setattr(blog, "load_sources", lambda path=None: SOURCES)
+    monkeypatch.setattr(blog.time, "sleep", lambda s: None)
+
+
+class Replies:
+    """Ответ по виду материала: пресс-релиз или пересказ."""
+    def __init__(self):
+        self.calls = []
+
+    def create(self, **kw):
+        from types import SimpleNamespace
+        self.calls.append(kw)
+        text = PRESS if "Carmaker:" in kw["messages"][0]["content"] else RETELL
+        return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text=text)])
+
+
+def test_poll_retell_and_press_pages(conn, monkeypatch):
+    setup(conn, monkeypatch)
+    web_http, client = http(), None
+    from types import SimpleNamespace
+    client = SimpleNamespace(messages=Replies())
+    stats = blog.run(conn, web_http, NOW, client, robots=AllowAll())
+    assert stats == {"blog": 2, "blog_skipped": 0, "blog_found": 2}      # старая статья не берётся
+    calls = client.messages.calls
+    assert "Carmaker: Toyota" in calls[0]["messages"][0]["content"]       # пресс-релизы первыми
+    assert calls[0]["model"] == "claude-haiku-5-5" and "in full" in calls[0]["system"]
+    assert "Magazine: Mag" in calls[1]["messages"][0]["content"] and "not a translation" in calls[1]["system"]
+    # В ленте журнала только анонс: модель получила текст со страницы статьи.
+    assert "small crossover with hybrid power" in calls[1]["messages"][0]["content"]
+    press = conn.execute("SELECT * FROM blog_posts WHERE kind = 'press'").fetchone()
+    retell = conn.execute("SELECT * FROM blog_posts WHERE kind = 'retell' AND status = 'ok'").fetchone()
+    assert press["image"] == "https://press.example/img/corolla-front.jpg" and retell["image"] == ""
+    assert press["text_ru"].count("\n") == 1 and "\n" not in retell["text_ru"]
+    assert retell["slug_ru"].startswith("mazda-mozhet") and retell["slug_az"].startswith("mazda-kompakt")
+    # Второй обход: ленты ещё не пора читать, новых материалов нет, денег не тратим.
+    assert blog.run(conn, web_http, NOW, client, robots=AllowAll()) == {"blog": 0, "blog_skipped": 0}
+
+    from gapp.web import app, blog_path
+    web = TestClient(app)
+    home = web.get("/blog/avto").text
+    assert "Автоблог" in home and "Mazda может вернуть" in home and "Пресс-релиз" in home
+    assert "Mazda kompakt CX-3" in web.get("/az/blog/avto").text
+    page = web.get(blog_path(retell, "ru")).text
+    assert "Пересказ материала Mag" in page and "https://mag.example/cx3" in page and "BlogPosting" in page
+    assert 'hreflang="az"' in page and blog_path(retell, "az") in page
+    press_page = web.get(blog_path(press, "az")).text
+    assert "Toyota press-relizi" in press_page and "corolla-front.jpg" in press_page and press_page.count("<p>") >= 2
+    assert web.get(f"/blog/avto/wrong-{retell['id']}", follow_redirects=False).status_code == 301
+    assert web.get("/blog/nothing").status_code == 404 and web.get("/blog/avto/x-999").status_code == 404
+    assert web.get("/blog", follow_redirects=False).headers["location"] == "/blog/avto"
+    assert blog_path(press, "az") in web.get("/sitemap.xml").text
+    assert 'href="/blog/avto"' in web.get("/").text and 'href="/az/blog/avto"' in web.get("/az").text
+    conn.execute("UPDATE blog_posts SET hidden = 1 WHERE id = ?", (retell["id"],))
+    conn.commit()
+    assert web.get(blog_path(retell, "ru")).status_code == 404
+
+
+def test_dup_skip_and_bad_answers(conn, monkeypatch):
+    setup(conn, monkeypatch)
+    assert blog.run(conn, http(), NOW, fake(reply="DUPLICATE"), robots=AllowAll())["blog_skipped"] == 2
+    assert {r["status"] for r in conn.execute("SELECT status FROM blog_posts WHERE status != 'old'")} == {"dup"}
+    assert blog.parse("SKIP", "retell") == ("skip", {})
+    assert blog.parse(RETELL.replace("Yeni", "x").split("HEADLINE_AZ")[0], "retell")[0] == "failed"   # нет az
+    cyr_az = RETELL.split("HEADLINE_AZ")[0] + "HEADLINE_AZ: Заголовок по-русски вместо азербайджанского\nTEXT_AZ: " + \
+        RETELL.split("TEXT_RU: ")[1].split("\n")[0]
+    assert blog.parse(cyr_az, "retell")[0] == "failed"
+    assert blog.parse(RETELL, "retell")[0] == "ok" and blog.parse(PRESS, "press")[0] == "ok"
+
+
+def test_limits_key_and_errors(conn, monkeypatch):
+    setup(conn, monkeypatch, limit=1)
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "")
+    assert blog.run(conn, http(), NOW, fake(reply=RETELL)) == {"blog": 0, "blog_skipped": 0}
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "sk-test")
+    client = fake(error=api_error(blog.anthropic.RateLimitError, 429))
+    assert blog.run(conn, http(), NOW, client, robots=AllowAll())["blog"] == 0
+    assert conn.execute("SELECT COUNT(*) FROM blog_posts WHERE status = ''").fetchone()[0] == 2   # ждут следующего раза
+    from types import SimpleNamespace
+    client = SimpleNamespace(messages=Replies())
+    assert blog.run(conn, http(), NOW, client, robots=AllowAll())["blog"] == 1     # за обход только одна
+    assert blog.run(conn, http(), NOW, client, robots=AllowAll())["blog"] == 0     # часовой предел
+    assert blog.run(conn, http(), NOW + timedelta(hours=1, minutes=1), client, robots=AllowAll())["blog"] == 1
+
+
+def test_robots_forbids_page_and_no_text_means_failed(conn, monkeypatch):
+    setup(conn, monkeypatch)
+    monkeypatch.setattr(blog, "load_sources", lambda path=None: SOURCES[:1])
+
+    class DenyAll:
+        def allowed(self, url):
+            return False
+    web_http = http()
+    assert blog.run(conn, web_http, NOW, fake(reply=RETELL), robots=DenyAll()) == \
+        {"blog": 0, "blog_skipped": 1, "blog_found": 1}
+    assert "https://mag.example/cx3" not in web_http.calls
+
+
+def test_sources_file_is_valid():
+    sources = blog.load_sources()
+    assert {s["kind"] for s in sources} == {"retell", "press"} and len(sources) >= 10
+    assert all(s["blog"] in config.BLOGS and s["feed"].startswith("https://") for s in sources)

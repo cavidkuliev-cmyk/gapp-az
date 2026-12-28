@@ -1,0 +1,38 @@
+# Блоги Gapp.az (/blog/...): англоязычные источники, по которым gapp/blog.py пишет материалы
+# на русском и азербайджанском.
+#
+# retell — пересказ: заголовок и 3–5 предложений своими словами со ссылкой на оригинал.
+#          Статьи этих изданий защищены авторским правом, поэтому целиком их не переводим и фото не берём.
+# press  — пресс-релизы автопроизводителей: их выпускают для перепубликации в СМИ, поэтому
+#          переводим целиком, с официальным фото и пометкой «пресс-релиз».
+#
+# Проверить ленты на сервере: docker compose exec collector python -m gapp.blog --check
+# Выключить источник: active: false.
+
+avto:
+  retell:
+    - name: Motor1
+      feed: https://www.motor1.com/rss/news/all/
+    - name: Autocar
+      feed: https://www.autocar.co.uk/rss
+    - name: Car and Driver
+      feed: https://www.caranddriver.com/rss/all.xml/
+    - name: Road & Track
+      feed: https://www.roadandtrack.com/rss/all.xml/
+    - name: Carscoops
+      feed: https://www.carscoops.com/feed/
+    - name: InsideEVs
+      feed: https://insideevs.com/rss/news/all/
+    - name: Electrek
+      feed: https://electrek.co/feed/
+    - name: Autoblog
+      feed: https://www.autoblog.com/rss.xml
+    - name: The Drive
+      feed: https://www.thedrive.com/feed
+    - name: autoevolution
+      feed: https://www.autoevolution.com/rss/backend.xml
+  press:
+    - name: Toyota
+      feed: https://pressroom.toyota.com/feed/
+    - name: Nissan
+      feed: https://global.nissannews.com/en/rss

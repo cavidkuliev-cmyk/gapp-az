@@ -1054,6 +1054,104 @@ def rss_en():
     )
 
 
+# --- Блоги (/blog/avto, /az/blog/avto): пересказы и переводы пресс-релизов, пишет gapp/blog.py ---
+BLOG_PAGE_SIZE = 30
+BLOG_SELECT = "SELECT * FROM blog_posts WHERE status = 'ok' AND hidden = 0"
+
+
+def blog_path(item, lang: str) -> str:
+    return f"{config.I18N[lang]['blog']}{item['blog']}/{item['slug_' + lang]}-{item['id']}"
+
+
+def blog_home(blog: str, lang: str) -> str:
+    return f"{config.I18N[lang]['blog']}{blog}"
+
+
+def blog_paras(text: str) -> list[str]:
+    return [p for p in text.split("\n") if p.strip()]
+
+
+templates.env.globals.update(blog_path=blog_path, blog_home=blog_home, blog_paras=blog_paras, blogs=config.BLOGS)
+
+
+def blog_list_page(request: Request, lang: str, blog: str, page: int):
+    if blog not in config.BLOGS:
+        raise HTTPException(404)
+    B = config.BLOGS[blog][lang]
+    with db.session() as conn:
+        rows = conn.execute(f"{BLOG_SELECT} AND blog = ? ORDER BY done_at DESC LIMIT ? OFFSET ?",
+                            (blog, BLOG_PAGE_SIZE + 1, (page - 1) * BLOG_PAGE_SIZE)).fetchall()
+        if page > 1 and not rows:
+            raise HTTPException(404)
+        press = conn.execute(f"{BLOG_SELECT} AND blog = ? AND kind = 'press' ORDER BY done_at DESC LIMIT 6",
+                             (blog,)).fetchall() if page == 1 else []
+        views.count(conn, request, section="blog")
+    base_path = blog_home(blog, lang)
+    return render(
+        request, "blog.html", lang, items=rows[:BLOG_PAGE_SIZE], press=press, page=page,
+        has_next=len(rows) > BLOG_PAGE_SIZE, base_path=base_path, B=B, blog=blog, active_rubric="blog",
+        title=f"{B['h1']} | Gapp.az" if page == 1 else f"{B['name']}, {page} | Gapp.az", description=B["desc"],
+        canonical=paged(base_path, page), crumbs=[(B["name"], base_path)],
+        alternates={code: paged(blog_home(blog, code), page) for code in config.LANGS},
+        robots="index, follow, max-image-preview:large" if rows else "noindex, follow",
+    )
+
+
+def blog_item_page(request: Request, lang: str, blog: str, slug_id: str):
+    slug, _, raw_id = slug_id.rpartition("-")
+    if blog not in config.BLOGS or not raw_id.isdigit():
+        raise HTTPException(404)
+    with db.session() as conn:
+        item = conn.execute(f"{BLOG_SELECT} AND id = ? AND blog = ?", (int(raw_id), blog)).fetchone()
+        if item is None:
+            raise HTTPException(404)
+        if request.url.path != blog_path(item, lang):
+            return RedirectResponse(blog_path(item, lang), status_code=301)
+        more = conn.execute(f"{BLOG_SELECT} AND blog = ? AND id != ? ORDER BY done_at DESC LIMIT 8",
+                            (blog, item["id"])).fetchall()
+        views.count(conn, request, section="blog")
+    B, L = config.BLOGS[blog][lang], config.I18N[lang]
+    title, text = item["title_" + lang], item["text_" + lang]
+    return render(
+        request, "blog_item.html", lang, item=item, title_text=title, paras=blog_paras(text), more=more, B=B, blog=blog,
+        active_rubric="blog", og_image=item["image"] or None, share_title=title,
+        title=f"{title} | {B['name']} Gapp.az", description=meta_description(text),
+        canonical=blog_path(item, lang), crumbs=[(B["name"], blog_home(blog, lang)), (title, blog_path(item, lang))],
+        alternates={code: blog_path(item, code) for code in config.LANGS},
+        source_label=(L["blog_press"] if item["kind"] == "press" else L["blog_retell"]).format(name=item["source"]),
+    )
+
+
+@app.get("/blog", response_class=HTMLResponse)
+def blog_index_ru():
+    return RedirectResponse(blog_home("avto", "ru"), status_code=302)
+
+
+@app.get("/az/blog", response_class=HTMLResponse)
+def blog_index_az():
+    return RedirectResponse(blog_home("avto", "az"), status_code=302)
+
+
+@app.get("/blog/{blog}", response_class=HTMLResponse)
+def blog_ru(request: Request, blog: str, page: int = PAGE):
+    return blog_list_page(request, "ru", blog, page)
+
+
+@app.get("/az/blog/{blog}", response_class=HTMLResponse)
+def blog_az(request: Request, blog: str, page: int = PAGE):
+    return blog_list_page(request, "az", blog, page)
+
+
+@app.get("/blog/{blog}/{slug_id}", response_class=HTMLResponse)
+def blog_item_ru(request: Request, blog: str, slug_id: str):
+    return blog_item_page(request, "ru", blog, slug_id)
+
+
+@app.get("/az/blog/{blog}/{slug_id}", response_class=HTMLResponse)
+def blog_item_az(request: Request, blog: str, slug_id: str):
+    return blog_item_page(request, "az", blog, slug_id)
+
+
 @app.get("/kurs", response_class=HTMLResponse)
 def info_ru(request: Request):
     return info_page(request, "ru")
@@ -1228,6 +1326,12 @@ def sitemap():
     with db.session() as conn:
         urls += [f"<url><loc>{config.SITE_URL}{escape(en_path(r))}</loc><lastmod>{r['created_at']}</lastmod></url>"
                  for r in conn.execute(f"{EN_SELECT} ORDER BY e.created_at DESC LIMIT 5000")]
+    with db.session() as conn:
+        blog_rows = conn.execute(f"{BLOG_SELECT} ORDER BY done_at DESC LIMIT 5000").fetchall()
+    for code in config.LANGS:
+        urls += [f"<url><loc>{config.SITE_URL}{blog_home(b, code)}</loc></url>" for b in config.BLOGS]
+        urls += [f"<url><loc>{config.SITE_URL}{escape(blog_path(r, code))}</loc><lastmod>{r['done_at']}</lastmod></url>"
+                 for r in blog_rows]
     urls.append(f"<url><loc>{config.SITE_URL}/video</loc></url>")
     urls.append(f"<url><loc>{config.SITE_URL}/video/channels</loc></url>")
     urls += [
