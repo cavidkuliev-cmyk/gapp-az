@@ -171,3 +171,10 @@ def test_sources_file_is_valid():
     sources = blog.load_sources()
     assert {s["kind"] for s in sources} == {"retell", "press"} and len(sources) >= 10
     assert all(s["blog"] in config.BLOGS and s["feed"].startswith("https://") for s in sources)
+
+
+def test_dockerfile_copies_sources_file():
+    """Без blogs.yaml в образе сборщик видит 0 источников и блог стоит пустым."""
+    from pathlib import Path
+    dockerfile = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text()
+    assert any(line.startswith("COPY") and "blogs.yaml" in line for line in dockerfile.splitlines())

@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends fonts-liberatio
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY gapp ./gapp
-COPY sources.yaml video_channels.yaml ./
+COPY sources.yaml video_channels.yaml blogs.yaml ./
 RUN useradd -u 10001 -m gapp && mkdir /data && chown gapp /data
 USER gapp
 VOLUME /data
