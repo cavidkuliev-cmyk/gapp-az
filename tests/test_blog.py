@@ -204,3 +204,14 @@ def test_backfill_media_for_old_posts(conn, monkeypatch):
     row = conn.execute("SELECT * FROM blog_posts").fetchone()
     assert row["media_done"] == 1 and row["image"].endswith("cx3-front-1600.jpg") and "youtube" in row["media"]
     assert blog.backfill_media(conn, http(), AllowAll(), 2) == 0          # второй раз не ходим
+
+
+def test_size_prefix_copies_are_one_photo():
+    """Carscoops отдаёт одно фото как l-intro-… и intro-…: показываем один раз, крупное."""
+    from gapp import scrape
+    base = "https://www.carscoops.com/img/gallery/jaos/"
+    items = [{"type": "image", "url": base + "intro-1798573405.jpg"},
+             {"type": "image", "url": base + "l-intro-1798573405.jpg"},
+             {"type": "image", "url": base + "a-pair-of-toyotas-1798573407.jpg"}]
+    assert [m["url"] for m in scrape.dedupe_images(items)] == [base + "l-intro-1798573405.jpg",
+                                                                base + "a-pair-of-toyotas-1798573407.jpg"]
