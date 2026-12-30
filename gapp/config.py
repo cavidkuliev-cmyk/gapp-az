@@ -144,6 +144,8 @@ BLOG_DAILY_LIMIT = int(os.environ.get("GAPP_BLOG_DAILY_LIMIT", "15"))   # мат
 BLOG_HOURLY_LIMIT = int(os.environ.get("GAPP_BLOG_HOURLY_LIMIT", "2"))  # за час: суточный предел на весь день
 BLOG_PER_PASS = int(os.environ.get("GAPP_BLOG_PER_PASS", "1"))          # за один обход сборщика
 BLOG_POLL_MINUTES = int(os.environ.get("GAPP_BLOG_POLL_MINUTES", "30"))  # как часто читать ленты блогов
+# Фото и видео оригинала у пересказов (по ссылке, к нам не скачиваются). Выключить: GAPP_BLOG_MEDIA=0.
+BLOG_MEDIA = os.environ.get("GAPP_BLOG_MEDIA", "1") not in ("0", "false", "no", "")
 BLOG_MAX_AGE_HOURS = int(os.environ.get("GAPP_BLOG_MAX_AGE_HOURS", "48"))  # статьи старше этого не берём
 # Блоги: адрес → название и описание по языкам.
 BLOGS = {
@@ -284,7 +286,7 @@ I18N = {
         "blog_orig": "Читать оригинал на сайте {name} (на английском)",
         "blog_press_orig": "Оригинал пресс-релиза на сайте {name} (на английском)",
         "blog_note": ("Пересказ подготовлен Gapp.az автоматически, с помощью ИИ, по материалу на английском языке. "
-                      "Подробности, фото и видео в оригинале."),
+                      "Подробности в оригинале."),
         "blog_press_note": "Перевод пресс-релиза выполнен автоматически, с помощью ИИ. Официальный текст на английском по ссылке.",
         "blog_more": "Ещё в разделе «{name}»", "blog_empty": "Первые материалы появятся в ближайшие часы.",
         "blog_photo": "Фото: {name}", "blog_kind_press": "Пресс-релиз", "blog_press_h": "Пресс-релизы", "blog_kind_retell": "Пересказ",
@@ -349,7 +351,7 @@ I18N = {
         "blog_orig": "Orijinalı {name} saytında oxu (ingilis dilində)",
         "blog_press_orig": "Press-relizin orijinalı {name} saytında (ingilis dilində)",
         "blog_note": ("Xülasə ingilis dilindəki material əsasında Gapp.az tərəfindən süni intellekt vasitəsilə avtomatik "
-                      "hazırlanıb. Ətraflı məlumat, foto və video orijinaldadır."),
+                      "hazırlanıb. Ətraflı məlumat orijinaldadır."),
         "blog_press_note": "Press-relizin tərcüməsi süni intellekt vasitəsilə avtomatik edilib. Rəsmi ingiliscə mətn keçiddədir.",
         "blog_more": "«{name}» bölməsində daha", "blog_empty": "İlk materiallar yaxın saatlarda dərc olunacaq.",
         "blog_photo": "Foto: {name}", "blog_kind_press": "Press-reliz", "blog_press_h": "Press-relizlər", "blog_kind_retell": "Xülasə",
