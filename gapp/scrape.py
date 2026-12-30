@@ -505,7 +505,9 @@ _SIZE_SEGMENT = re.compile(
 _SIZE_SUFFIX = re.compile(r"(?:[-_](?:\d{2,4}x\d{2,4}|small|medium|large|thumb)|:\d{2,4})$", re.I)
 # Копия фото для соцсетей рядом с самим фото: thumbsharing.jpg и thumb.jpg, photo-og.jpg и photo.jpg.
 _SHARE_STEM = re.compile(r"[-_]?(?:sharing|share|social|og|fb)$", re.I)
-_BIG_HINT = re.compile(r"/(?:big|large|original|full|cover)/", re.I)
+_BIG_HINT = re.compile(r"/(?:big|large|original|full|cover)/|/(?:l|xl|xxl)-[^/]+$", re.I)
+# Размер приставкой к имени файла: l-intro-123.jpg и intro-123.jpg (Carscoops).
+_SIZE_PREFIX = re.compile(r"^(?:xxs|xs|s|m|l|xl|xxl)-(?=[^-]+-)", re.I)
 
 
 def _size_segment(seg: str) -> bool:
@@ -518,7 +520,7 @@ def _size_segment(seg: str) -> bool:
 def _image_key(url: str) -> tuple:
     parts = urlsplit(url)
     folder, _, name = parts.path.lower().rpartition("/")
-    stem = _SIZE_SUFFIX.sub("", name.rsplit(".", 1)[0])
+    stem = _SIZE_PREFIX.sub("", _SIZE_SUFFIX.sub("", name.rsplit(".", 1)[0]))
     stem = _SHARE_STEM.sub("", stem) or stem
     return parts.netloc.lower(), "/".join(s for s in folder.split("/") if s and not _size_segment(s)), stem
 
