@@ -22,7 +22,11 @@ PRESS_RSS = f"""<?xml version="1.0"?><rss version="2.0" xmlns:content="http://pu
 <content:encoded><![CDATA[<img src="https://press.example/img/corolla-front.jpg">{LONG}]]></content:encoded></item>
 </channel></rss>"""
 ARTICLE_PAGE = ("<html><body><article><h1>Mazda CX-3</h1>"
-                + "<p>Mazda is preparing a new small crossover with hybrid power for Europe and Japan in 2027.</p>" * 6
+                + '<img src="https://mag.example/images/cx3-front-1600.jpg" width="1600" height="900">'
+                + "<p>Mazda is preparing a new small crossover with hybrid power for Europe and Japan in 2027.</p>" * 3
+                + '<iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe>'
+                + '<img src="https://mag.example/images/cx3-rear-1600.jpg" width="1600" height="900">'
+                + "<p>Mazda is preparing a new small crossover with hybrid power for Europe and Japan in 2027.</p>" * 3
                 + "</article></body></html>")
 
 RETELL = ("HEADLINE_RU: Mazda может вернуть компактный кроссовер CX-3 с гибридом\n"
@@ -101,7 +105,10 @@ def test_poll_retell_and_press_pages(conn, monkeypatch):
     assert "small crossover with hybrid power" in calls[1]["messages"][0]["content"]
     press = conn.execute("SELECT * FROM blog_posts WHERE kind = 'press'").fetchone()
     retell = conn.execute("SELECT * FROM blog_posts WHERE kind = 'retell' AND status = 'ok'").fetchone()
-    assert press["image"] == "https://press.example/img/corolla-front.jpg" and retell["image"] == ""
+    assert press["image"] == "https://press.example/img/corolla-front.jpg"
+    # Фото и видео оригинала пересказа: только адреса, главное фото первым.
+    assert retell["image"] == "https://mag.example/images/cx3-front-1600.jpg" and retell["media_done"] == 1
+    assert "cx3-rear-1600.jpg" in retell["media"] and "youtube.com/embed/abcdefghijk" in retell["media"]
     assert press["text_ru"].count("\n") == 1 and "\n" not in retell["text_ru"]
     assert retell["slug_ru"].startswith("mazda-mozhet") and retell["slug_az"].startswith("mazda-kompakt")
     # Второй обход: ленты ещё не пора читать, новых материалов нет, денег не тратим.
@@ -114,6 +121,13 @@ def test_poll_retell_and_press_pages(conn, monkeypatch):
     assert "Mazda kompakt CX-3" in web.get("/az/blog/avto").text
     page = web.get(blog_path(retell, "ru")).text
     assert "Пересказ материала Mag" in page and "https://mag.example/cx3" in page and "BlogPosting" in page
+    assert page.count("cx3-front-1600.jpg") >= 2 and "cx3-rear-1600.jpg" in page and "youtube.com/embed/abcdefghijk" in page
+    assert "Фото: Mag" in page
+    monkeypatch.setattr(config, "BLOG_MEDIA", False)          # выключатель: у пересказа фото и видео пропадают
+    off = web.get(blog_path(retell, "ru")).text
+    assert "cx3-rear-1600.jpg" not in off and "youtube.com/embed" not in off and "cx3-front" not in off
+    assert "corolla-front.jpg" in web.get(blog_path(press, "ru")).text       # у пресс-релиза остаются
+    monkeypatch.setattr(config, "BLOG_MEDIA", True)
     assert 'hreflang="az"' in page and blog_path(retell, "az") in page
     press_page = web.get(blog_path(press, "az")).text
     assert "Toyota press-relizi" in press_page and "corolla-front.jpg" in press_page and press_page.count("<p>") >= 2
@@ -178,3 +192,15 @@ def test_dockerfile_copies_sources_file():
     from pathlib import Path
     dockerfile = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text()
     assert any(line.startswith("COPY") and "blogs.yaml" in line for line in dockerfile.splitlines())
+
+
+def test_backfill_media_for_old_posts(conn, monkeypatch):
+    setup(conn, monkeypatch)
+    conn.execute("INSERT INTO blog_posts(blog, kind, source, url, published_at, status, title_ru, text_ru, slug_ru, "
+                 "title_az, text_az, slug_az, created_at, done_at) VALUES('avto', 'retell', 'Mag', 'https://mag.example/cx3', "
+                 "?, 'ok', 'Т', 'Текст', 't', 'T', 'Mətn', 't', ?, ?)", (blog.iso(NOW), blog.iso(NOW), blog.iso(NOW)))
+    conn.commit()
+    assert blog.backfill_media(conn, http(), AllowAll(), 2) == 1
+    row = conn.execute("SELECT * FROM blog_posts").fetchone()
+    assert row["media_done"] == 1 and row["image"].endswith("cx3-front-1600.jpg") and "youtube" in row["media"]
+    assert blog.backfill_media(conn, http(), AllowAll(), 2) == 0          # второй раз не ходим

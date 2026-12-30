@@ -3,9 +3,9 @@
 Источники в blogs.yaml, двух видов:
 - retell: крупные автоиздания (Motor1, Autocar...). Их статьи защищены авторским правом, поэтому Claude
   (по умолчанию Haiku 5.5) пишет короткий пересказ своими словами, 3–5 предложений, со ссылкой на оригинал.
-  Фото изданий не берём.
+  Фото и видео оригинала показываются по ссылке (решение Javid 2026-12-30), выключить: GAPP_BLOG_MEDIA=0.
 - press: пресс-центры автопроизводителей. Пресс-релизы выпускают для перепубликации в СМИ, поэтому они
-  переводятся целиком, с официальным фото (по ссылке, на наш сервер не скачивается).
+  переводятся целиком, с официальными фото и видео (по ссылке, на наш сервер ничего не скачивается).
 
 Каждые BLOG_POLL_MINUTES минут читаются ленты, новые статьи (не старше BLOG_MAX_AGE_HOURS) ждут в таблице
 blog_posts. Каждый обход сборщика обрабатывается до BLOG_PER_PASS статей, не больше BLOG_HOURLY_LIMIT за час
@@ -18,6 +18,7 @@ blog_posts. Каждый обход сборщика обрабатываетс�
 --hide ID (скрыть материал с сайта).
 """
 import calendar
+import json
 import logging
 import re
 import sys
@@ -41,6 +42,8 @@ MIN_TEXT = {"retell": 150, "press": 200}
 SHORT_FEED_TEXT = 500           # если в ленте меньше текста, читаем страницу статьи (с учётом robots.txt)
 KNOWN_LIMIT = 60
 MAX_PAGE_BYTES = 5_000_000
+MEDIA_LIMIT = 12             # фото и видео оригинала на странице материала
+BACKFILL_PER_PASS = 2
 
 COMMON = (
     "Write in two languages: Russian, and Azerbaijani (literary Azerbaijani in Latin script, as Azerbaijani "
@@ -190,25 +193,66 @@ def poll(conn, client, now: datetime, sources=None) -> int:
     return added
 
 
-def page_text(client, robots, row) -> tuple[str, str]:
-    """(текст, фото) со страницы статьи, если в ленте текста мало. Страница читается, только если её
-    разрешает robots.txt; для пересказа текст нужен модели и на сайте не показывается."""
-    if len(row["orig_text"]) >= SHORT_FEED_TEXT or client is None or (robots and not robots.allowed(row["url"])):
-        return row["orig_text"], row["image"]
+def collect_media(media: list[dict], lead: str = "") -> list[dict]:
+    """Фото и видео оригинала, только адреса (на наш сервер ничего не скачивается): без значков и рекламы,
+    одно фото в нескольких размерах один раз, главное фото первым."""
+    items = [m for m in media if m.get("url") and (m.get("type") == "video" or not scrape.is_junk_media(m["url"]))]
+    if lead and not scrape.is_junk_media(lead) and not any(m.get("type") == "image" for m in items):
+        items.insert(0, {"type": "image", "url": lead})
+    return scrape.dedupe_images(items)[:MEDIA_LIMIT]
+
+
+def fetch_page(client, robots, url: str) -> tuple[str, list[dict]] | None:
+    """(текст, фото и видео) со страницы оригинала. Страница читается, только если её разрешает robots.txt."""
+    if client is None or (robots and not robots.allowed(url)):
+        return None
     try:
-        resp = client.get(row["url"])
+        resp = client.get(url)
     except httpx.HTTPError:
-        return row["orig_text"], row["image"]
+        return None
     finally:
         time.sleep(1)
     if resp.status_code != 200 or len(resp.content) > MAX_PAGE_BYTES:
-        return row["orig_text"], row["image"]
-    body, media = scrape.article_content(resp.text, row["url"])
-    image = row["image"]
-    if row["kind"] == "press" and not image:
-        image = next((m["url"] for m in media if m["type"] == "image" and not scrape.is_junk_media(m["url"])), "")
-        image = image or scrape.article_meta(resp.text).get("image") or ""
-    return (body if len(body) > len(row["orig_text"]) else row["orig_text"]), image
+        return None
+    body, media = scrape.article_content(resp.text, url)
+    return body, collect_media(media, scrape.article_meta(resp.text).get("image") or "")
+
+
+def page_text(client, robots, row) -> tuple[str, list[dict], bool]:
+    """(текст для модели, фото и видео, читали ли страницу). Страницу читаем, если в ленте мало текста или
+    нужны фото и видео оригинала (GAPP_BLOG_MEDIA, у пресс-релизов всегда)."""
+    feed_media = [{"type": "image", "url": row["image"]}] if row["image"] else []
+    need_media = config.BLOG_MEDIA or row["kind"] == "press"
+    if len(row["orig_text"]) >= SHORT_FEED_TEXT and not need_media:
+        return row["orig_text"], feed_media, False
+    page = fetch_page(client, robots, row["url"])
+    if page is None:
+        return row["orig_text"], feed_media, False
+    body, media = page
+    if row["image"] and not any(m["type"] == "image" for m in media):
+        media = feed_media + media
+    return (body if len(body) > len(row["orig_text"]) else row["orig_text"]), media, True
+
+
+def lead_image(media: list[dict]) -> str:
+    return next((m["url"] for m in media if m["type"] == "image"), "")
+
+
+def backfill_media(conn, client, robots, limit: int) -> int:
+    """Фото и видео для материалов, вышедших до того, как их стали брать."""
+    if not config.BLOG_MEDIA or client is None:
+        return 0
+    done = 0
+    for row in conn.execute("SELECT id, url FROM blog_posts WHERE status = 'ok' AND media_done = 0 "
+                            "ORDER BY done_at DESC LIMIT ?", (limit,)).fetchall():
+        page = fetch_page(client, robots, row["url"])
+        media = page[1] if page else []
+        conn.execute("UPDATE blog_posts SET media = ?, media_done = 1, "
+                     "image = CASE WHEN image = '' THEN ? ELSE image END WHERE id = ?",
+                     (json.dumps(media, ensure_ascii=False), lead_image(media), row["id"]))
+        done += bool(media)
+    conn.commit()
+    return done
 
 
 # --- запросы к модели ---
@@ -339,6 +383,9 @@ def run(conn, http, now: datetime, client=None, robots=None) -> dict:
         return stats
     if poll_due(conn, now):
         stats["blog_found"] = poll(conn, http, now)
+    robots = robots or (scrape.Robots(http, config.USER_AGENT) if http is not None else None)
+    if backfill := backfill_media(conn, http, robots, BACKFILL_PER_PASS):
+        stats["blog_media"] = backfill
     budget = budget_now(conn, now)
     if budget <= 0:
         return stats
@@ -346,9 +393,8 @@ def run(conn, http, now: datetime, client=None, robots=None) -> dict:
     if not todo:
         return stats
     client = client or anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY, max_retries=2, timeout=180)
-    robots = robots or (scrape.Robots(http, config.USER_AGENT) if http is not None else None)
     for row in todo:
-        text, image = page_text(http, robots, row)
+        text, media, read_page = page_text(http, robots, row)
         if len(text) < 100:      # ни в ленте, ни на странице текста нет: пересказывать нечего
             status, out = "failed", {}
         else:
@@ -368,10 +414,11 @@ def run(conn, http, now: datetime, client=None, robots=None) -> dict:
                 break
         conn.execute(
             "UPDATE blog_posts SET status = ?, title_ru = ?, text_ru = ?, slug_ru = ?, title_az = ?, text_az = ?, "
-            "slug_az = ?, image = ?, done_at = ? WHERE id = ?",
+            "slug_az = ?, image = ?, media = ?, media_done = ?, done_at = ? WHERE id = ?",
             (status, out.get("title_ru", ""), out.get("text_ru", ""), slugify(out.get("title_ru", "")),
              out.get("title_az", ""), out.get("text_az", ""), slugify(out.get("title_az", "")),
-             image if row["kind"] == "press" else "", iso(now), row["id"]))
+             lead_image(media), json.dumps(media, ensure_ascii=False), int(read_page or not config.BLOG_MEDIA),
+             iso(now), row["id"]))
         conn.commit()
         stats["blog" if status == "ok" else "blog_skipped"] += 1
     return stats

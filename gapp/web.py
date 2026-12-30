@@ -1071,6 +1071,19 @@ def blog_paras(text: str) -> list[str]:
     return [p for p in text.split("\n") if p.strip()]
 
 
+def blog_media(item) -> tuple[str, list[dict]]:
+    """(главное фото, остальные фото и видео) оригинала, по ссылке. У пересказов выключаются GAPP_BLOG_MEDIA=0."""
+    if item["kind"] != "press" and not config.BLOG_MEDIA:
+        return "", []
+    media = [m for m in json.loads(item["media"] or "[]")
+             if m.get("type") == "video" or not scrape.is_junk_media(m.get("url", ""))]
+    items = [media_item(m) for m in scrape.dedupe_images(media)]
+    lead = item["image"] if item["image"] and not scrape.is_junk_media(item["image"]) else ""
+    if not lead:
+        lead = next((m["url"] for m in items if m["kind"] == "image"), "")
+    return lead, [m for m in items if not (m["kind"] == "image" and m["url"] == lead) and m["kind"] != "link"]
+
+
 templates.env.globals.update(blog_path=blog_path, blog_home=blog_home, blog_paras=blog_paras, blogs=config.BLOGS)
 
 
@@ -1112,9 +1125,10 @@ def blog_item_page(request: Request, lang: str, blog: str, slug_id: str):
         views.count(conn, request, section="blog")
     B, L = config.BLOGS[blog][lang], config.I18N[lang]
     title, text = item["title_" + lang], item["text_" + lang]
+    photo, media = blog_media(item)
     return render(
         request, "blog_item.html", lang, item=item, title_text=title, paras=blog_paras(text), more=more, B=B, blog=blog,
-        active_rubric="blog", og_image=item["image"] or None, share_title=title,
+        photo=photo, media=media, active_rubric="blog", og_image=photo or None, share_title=title,
         title=f"{title} | {B['name']} Gapp.az", description=meta_description(text),
         canonical=blog_path(item, lang), crumbs=[(B["name"], blog_home(blog, lang)), (title, blog_path(item, lang))],
         alternates={code: blog_path(item, code) for code in config.LANGS},

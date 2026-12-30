@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block head %}<meta property="og:type" content="article">
-<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "BlogPosting", "headline": title_text, "description": description, "author": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/"}, "datePublished": item.done_at | baku_iso, "inLanguage": lang, "articleSection": B.name, "mainEntityOfPage": site_url ~ canonical, "publisher": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/", "logo": {"@type": "ImageObject", "url": site_url ~ "/static/icon-512.png"}}, "image": [item.image or (site_url ~ "/static/og-default.png")], "isBasedOn": item.url} | tojson }}</script>{% endblock %}
+<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "BlogPosting", "headline": title_text, "description": description, "author": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/"}, "datePublished": item.done_at | baku_iso, "inLanguage": lang, "articleSection": B.name, "mainEntityOfPage": site_url ~ canonical, "publisher": {"@type": "Organization", "name": "Gapp.az", "url": site_url ~ "/", "logo": {"@type": "ImageObject", "url": site_url ~ "/static/icon-512.png"}}, "image": [photo or (site_url ~ "/static/og-default.png")], "isBasedOn": item.url} | tojson }}</script>{% endblock %}
 {% block content %}
 <main class="cols">
 <article class="story">
@@ -8,10 +8,14 @@
 <h1>{{ title_text }}</h1>
 <p class="muted" style="margin:0"><time datetime="{{ item.done_at | baku_iso }}">{{ item.done_at | full_time }}</time> · {{ source_label }}</p>
 {% include "_share.html" %}
-{% if item.image %}<img src="{{ item.image }}" alt="{{ title_text }}" fetchpriority="high" referrerpolicy="no-referrer">
+{% if photo %}<img src="{{ photo }}" alt="{{ title_text }}" fetchpriority="high" referrerpolicy="no-referrer">
 <p class="muted" style="margin:0">{{ L.blog_photo.format(name=item.source) }}</p>{% endif %}
 <section class="full">{% for p in paras %}<p>{{ p }}</p>
-{% endfor %}</section>
+{% endfor %}
+{% for b in media %}{% if b.kind == "image" %}<img src="{{ b.url }}" alt="" loading="lazy" referrerpolicy="no-referrer">
+{% elif b.kind == "embed" %}<div class="video{% if b.tall %} tall{% endif %}"><iframe src="{{ b.url }}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="{{ title_text }}"></iframe></div>
+{% elif b.kind == "file" %}<video src="{{ b.url }}" controls preload="none" playsinline></video>
+{% endif %}{% endfor %}{% if media %}<p class="muted" style="margin:0">{{ L.blog_photo.format(name=item.source) }}</p>{% endif %}</section>
 <p style="margin:16px 0 0"><a class="more" href="{{ item.url }}" rel="noopener" lang="en">{{ (L.blog_press_orig if item.kind == "press" else L.blog_orig).format(name=item.source) }} →</a></p>
 <p class="srcbox muted">{{ L.blog_press_note if item.kind == "press" else L.blog_note }}</p>
 {% include "_share.html" %}

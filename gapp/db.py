@@ -180,7 +180,7 @@ CREATE TABLE IF NOT EXISTS blog_posts (  -- блоги /blog/... (gapp/blog.py):
     url TEXT NOT NULL UNIQUE,            -- оригинал на английском
     orig_title TEXT NOT NULL DEFAULT '',
     orig_text TEXT NOT NULL DEFAULT '',  -- текст из ленты (для модели, на сайте не показывается)
-    image TEXT NOT NULL DEFAULT '',      -- фото пресс-релиза (только press), по ссылке
+    image TEXT NOT NULL DEFAULT '',      -- главное фото оригинала, по ссылке
     published_at TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT '',     -- '' ждёт, ok, dup (уже было), skip (не по теме), failed, old (не успели)
     title_ru TEXT NOT NULL DEFAULT '', text_ru TEXT NOT NULL DEFAULT '', slug_ru TEXT NOT NULL DEFAULT '',
@@ -253,6 +253,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("outages", "streets_matched", "TEXT NOT NULL DEFAULT '[]'"),
         # Раздел английской новости (gapp/english.py).
         ("en_news", "section", "TEXT NOT NULL DEFAULT ''"),
+        # Фото и видео оригинала материала блога (только адреса) и были ли они уже собраны.
+        ("blog_posts", "media", "TEXT NOT NULL DEFAULT '[]'"),
+        ("blog_posts", "media_done", "INTEGER NOT NULL DEFAULT 0"),
     ):
         have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         if name not in have:
