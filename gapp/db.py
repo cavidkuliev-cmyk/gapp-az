@@ -174,7 +174,7 @@ CREATE TABLE IF NOT EXISTS en_news (    -- короткие новости на 
 CREATE INDEX IF NOT EXISTS en_news_created ON en_news(created_at DESC);
 CREATE TABLE IF NOT EXISTS blog_posts (  -- блоги /blog/... (gapp/blog.py): пересказы и переводы пресс-релизов
     id INTEGER PRIMARY KEY,
-    blog TEXT NOT NULL,                  -- адрес блога: avto
+    blog TEXT NOT NULL,                  -- адрес блога: avto, kiber
     kind TEXT NOT NULL,                  -- retell (пересказ) или press (перевод пресс-релиза)
     source TEXT NOT NULL,                -- издание или компания из blogs.yaml
     url TEXT NOT NULL UNIQUE,            -- оригинал на английском
@@ -256,6 +256,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         # Фото и видео оригинала материала блога (только адреса) и были ли они уже собраны.
         ("blog_posts", "media", "TEXT NOT NULL DEFAULT '[]'"),
         ("blog_posts", "media_done", "INTEGER NOT NULL DEFAULT 0"),
+        # Язык оригинала материала блога (en, ru...), из blogs.yaml.
+        ("blog_posts", "lang", "TEXT NOT NULL DEFAULT 'en'"),
     ):
         have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         if name not in have:

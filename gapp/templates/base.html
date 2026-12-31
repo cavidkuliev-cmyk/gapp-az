@@ -128,7 +128,8 @@ a{color:inherit;text-decoration:none}a:hover{color:#1a5fd0}
 <nav class="nav" aria-label="{{ L.nav_label }}">
 {% for slug, name in L.rubrics %}<a href="{{ L.rubric }}{{ slug }}"{% if active_rubric == slug %} class="on" aria-current="page"{% endif %}>{{ name }}</a>
 {% endfor %}{% if lang != "en" %}<a href="/video"{% if active_rubric == "video" %} class="on" aria-current="page"{% endif %}>{{ L.video }}</a>
-<a href="{{ blog_home('avto', lang) }}"{% if active_rubric == "blog" %} class="on" aria-current="page"{% endif %}>{{ blogs.avto[lang].name }}</a>{% endif %}</nav>
+{% for b in blogs %}<a href="{{ blog_home(b, lang) }}"{% if active_rubric == "blog-" ~ b %} class="on" aria-current="page"{% endif %}>{{ blogs[b][lang].name }}</a>
+{% endfor %}{% endif %}</nav>
 {% if lang != "en" %}<form class="search" role="search" action="{{ L.search }}" method="get">
 <label class="muted" for="q">{{ L.search_word }}</label>
 <input id="q" name="q" type="search" maxlength="100" value="{{ query | default('') }}" placeholder="{{ L.search_placeholder }}">
@@ -156,8 +157,8 @@ a{color:inherit;text-decoration:none}a:hover{color:#1a5fd0}
 <a href="{{ '/az/namaz-vaxti' if lang == 'az' else '/namaz' }}">{{ 'Namaz vaxtı' if lang == 'az' else 'Время намаза' }}</a>
 <a href="{{ '/az/kesinti' if lang == 'az' else '/otklyucheniya' }}">{{ 'İşıq, su, qaz kəsintiləri' if lang == 'az' else 'Отключения света, воды и газа' }}</a>
 <a href="/video">{{ L.video }}</a>
-<a href="{{ blog_home('avto', lang) }}">{{ blogs.avto[lang].name }}</a>
-{% endif %}</footer>
+{% for b in blogs %}<a href="{{ blog_home(b, lang) }}">{{ blogs[b][lang].name }}</a>
+{% endfor %}{% endif %}</footer>
 </div>
 </body>
 </html>

@@ -16,7 +16,7 @@
 {% elif b.kind == "embed" %}<div class="video{% if b.tall %} tall{% endif %}"><iframe src="{{ b.url }}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="{{ title_text }}"></iframe></div>
 {% elif b.kind == "file" %}<video src="{{ b.url }}" controls preload="none" playsinline></video>
 {% endif %}{% endfor %}{% if media %}<p class="muted" style="margin:0">{{ L.blog_photo.format(name=item.source) }}</p>{% endif %}</section>
-<p style="margin:16px 0 0"><a class="more" href="{{ item.url }}" rel="noopener" lang="en">{{ (L.blog_press_orig if item.kind == "press" else L.blog_orig).format(name=item.source) }} →</a></p>
+<p style="margin:16px 0 0"><a class="more" href="{{ item.url }}" rel="noopener" hreflang="{{ item.lang }}">{{ L.blog_press_orig.format(name=item.source) if item.kind == "press" else L.blog_orig.format(name=item.source, lang=L.blog_langs.get(item.lang, L.blog_langs.en)) }} →</a></p>
 <p class="srcbox muted">{{ L.blog_press_note if item.kind == "press" else L.blog_note }}</p>
 {% include "_share.html" %}
 </article>
