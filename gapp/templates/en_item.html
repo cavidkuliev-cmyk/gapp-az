@@ -9,8 +9,8 @@
 <h1>{{ item.title }}</h1>
 <p class="muted" style="margin:0"><time datetime="{{ item.created_at | baku_iso }}">{{ item.created_at | en_date }}</time> · {{ L.outlets.format(n=item.source_count) }}</p>
 {% include "_share.html" %}
-{% if photo %}<img src="{{ photo[0] }}" alt="{{ item.title }}" fetchpriority="high" referrerpolicy="no-referrer">
-<p class="muted" style="margin:0">{{ L.photo }}: {{ photo[1] }}</p>{% endif %}
+{% if photo %}<img src="{{ photo[0] }}" alt="{{ item.title }}" fetchpriority="high" referrerpolicy="no-referrer" onerror="var c=this.nextElementSibling;if(c&amp;&amp;c.classList.contains('pcap'))c.remove();this.remove()">
+<p class="muted pcap" style="margin:0">{{ L.photo }}: {{ photo[1] }}</p>{% endif %}
 <section class="full"><p>{{ item.text }}</p></section>
 <p class="srcbox muted">{{ L.note }}</p>
 <h2 style="font-size:17px;margin:20px 0 8px">{{ L.sources }} ({{ L.original_lang[story.lang] }})</h2>

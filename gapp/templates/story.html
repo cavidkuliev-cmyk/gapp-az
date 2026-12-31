@@ -22,7 +22,7 @@
 <section class="full">
 {% for b in full.blocks %}
 {% if b.kind == "p" %}<p>{{ b.text }}</p>
-{% elif b.kind == "image" %}<img src="{{ b.url }}" alt="{{ story.title if loop.index0 == full.first_image else '' }}" {% if loop.index0 == full.first_image %}fetchpriority="high"{% else %}loading="lazy"{% endif %} referrerpolicy="no-referrer">
+{% elif b.kind == "image" %}<img src="{{ b.url }}" alt="{{ story.title if loop.index0 == full.first_image else '' }}" {% if loop.index0 == full.first_image %}fetchpriority="high"{% else %}loading="lazy"{% endif %} referrerpolicy="no-referrer" onerror="this.remove()">
 {% elif b.kind == "embed" %}<div class="video{% if b.tall %} tall{% endif %}"><iframe src="{{ b.url }}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="{{ story.title }}"></iframe></div>
 {% elif b.kind == "file" %}<video src="{{ b.url }}" controls preload="none" playsinline></video>
 {% else %}<p class="muted"><a href="{{ b.url }}" rel="noopener noreferrer" style="color:#1a5fd0">{{ b.url }}</a></p>{% endif %}
@@ -30,8 +30,8 @@
 <p class="srcbox muted">{{ L.source_word }}: <b>{{ full.row.source_name }}</b> · {{ full.row.published_at | full_time }} · <a style="color:#1a5fd0" href="{{ full.row.url }}" rel="noopener">{{ L.original }}</a></p>
 </section>
 {% else %}
-{% if story.image and not (story.image | junk_media) %}<img src="{{ story.image }}" alt="{{ story.title }}" width="720" height="405" fetchpriority="high" referrerpolicy="no-referrer">
-<p class="muted" style="margin:0">{{ L.photo }}: {{ story.main_source }}</p>{% endif %}
+{% if story.image and not (story.image | junk_media) %}<img src="{{ story.image }}" alt="{{ story.title }}" width="720" height="405" fetchpriority="high" referrerpolicy="no-referrer" onerror="var c=this.nextElementSibling;if(c&amp;&amp;c.classList.contains('pcap'))c.remove();this.remove()">
+<p class="muted pcap" style="margin:0">{{ L.photo }}: {{ story.main_source }}</p>{% endif %}
 {% if story.summary %}<p>{{ story.summary }}</p>{% endif %}
 {% endif %}
 {% if outage_links %}<aside class="okbox"><b>{{ K.story_box }}:</b>
