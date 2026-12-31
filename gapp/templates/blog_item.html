@@ -8,11 +8,11 @@
 <h1>{{ title_text }}</h1>
 <p class="muted" style="margin:0"><time datetime="{{ item.done_at | baku_iso }}">{{ item.done_at | full_time }}</time> · {{ source_label }}</p>
 {% include "_share.html" %}
-{% if photo %}<img src="{{ photo }}" alt="{{ title_text }}" fetchpriority="high" referrerpolicy="no-referrer">
-<p class="muted" style="margin:0">{{ L.blog_photo.format(name=item.source) }}</p>{% endif %}
+{% if photo %}<img src="{{ photo }}" alt="{{ title_text }}" fetchpriority="high" referrerpolicy="no-referrer" onerror="var c=this.nextElementSibling;if(c&amp;&amp;c.classList.contains('pcap'))c.remove();this.remove()">
+<p class="muted pcap" style="margin:0">{{ L.blog_photo.format(name=item.source) }}</p>{% endif %}
 <section class="full">{% for p in paras %}<p>{{ p }}</p>
 {% endfor %}
-{% for b in media %}{% if b.kind == "image" %}<img src="{{ b.url }}" alt="" loading="lazy" referrerpolicy="no-referrer">
+{% for b in media %}{% if b.kind == "image" %}<img src="{{ b.url }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">
 {% elif b.kind == "embed" %}<div class="video{% if b.tall %} tall{% endif %}"><iframe src="{{ b.url }}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="{{ title_text }}"></iframe></div>
 {% elif b.kind == "file" %}<video src="{{ b.url }}" controls preload="none" playsinline></video>
 {% endif %}{% endfor %}{% if media %}<p class="muted" style="margin:0">{{ L.blog_photo.format(name=item.source) }}</p>{% endif %}</section>

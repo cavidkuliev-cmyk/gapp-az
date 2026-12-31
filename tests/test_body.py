@@ -362,6 +362,12 @@ def test_first_photo_loads_at_once_with_title_as_alt(conn):
     assert '<img src="https://s.az/img/b.jpg" alt="" loading="lazy"' in page
 
 
+def test_photo_that_fails_to_load_is_removed(conn):
+    # Битая ссылка у издателя: вместо значка битой картинки и alt-текста фото убирается.
+    page = _story_page(conn).text
+    assert page.count('onerror="this.remove()"') == 2
+
+
 def test_other_news_cards_without_links_on_photos_are_dropped():
     # Axar.az: после статьи «Digər xəbərlər», фото без ссылки, под ним заголовок-ссылка.
     cards = "".join(
