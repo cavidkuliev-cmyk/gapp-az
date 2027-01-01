@@ -1054,7 +1054,7 @@ def rss_en():
     )
 
 
-# --- Блоги (/blog/avto, /az/blog/avto): пересказы и переводы пресс-релизов, пишет gapp/blog.py ---
+# --- Блоги (/blog/avto, /blog/kiber и то же под /az/): пересказы и переводы пресс-релизов, пишет gapp/blog.py ---
 BLOG_PAGE_SIZE = 30
 BLOG_SELECT = "SELECT * FROM blog_posts WHERE status = 'ok' AND hidden = 0"
 
@@ -1102,7 +1102,7 @@ def blog_list_page(request: Request, lang: str, blog: str, page: int):
     base_path = blog_home(blog, lang)
     return render(
         request, "blog.html", lang, items=rows[:BLOG_PAGE_SIZE], press=press, page=page,
-        has_next=len(rows) > BLOG_PAGE_SIZE, base_path=base_path, B=B, blog=blog, active_rubric="blog",
+        has_next=len(rows) > BLOG_PAGE_SIZE, base_path=base_path, B=B, blog=blog, active_rubric=f"blog-{blog}",
         title=f"{B['h1']} | Gapp.az" if page == 1 else f"{B['name']}, {page} | Gapp.az", description=B["desc"],
         canonical=paged(base_path, page), crumbs=[(B["name"], base_path)],
         alternates={code: paged(blog_home(blog, code), page) for code in config.LANGS},
@@ -1128,7 +1128,7 @@ def blog_item_page(request: Request, lang: str, blog: str, slug_id: str):
     photo, media = blog_media(item)
     return render(
         request, "blog_item.html", lang, item=item, title_text=title, paras=blog_paras(text), more=more, B=B, blog=blog,
-        photo=photo, media=media, active_rubric="blog", og_image=photo or None, share_title=title,
+        photo=photo, media=media, active_rubric=f"blog-{blog}", og_image=photo or None, share_title=title,
         title=f"{title} | {B['name']} Gapp.az", description=meta_description(text),
         canonical=blog_path(item, lang), crumbs=[(B["name"], blog_home(blog, lang)), (title, blog_path(item, lang))],
         alternates={code: blog_path(item, code) for code in config.LANGS},

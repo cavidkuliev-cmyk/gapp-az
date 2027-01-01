@@ -135,7 +135,7 @@ EN_HOURLY_LIMIT = int(os.environ.get("GAPP_EN_HOURLY_LIMIT", "2"))   # за ча
 EN_PER_PASS = int(os.environ.get("GAPP_EN_PER_PASS", "4"))           # за один обход сборщика
 EN_WINDOW_HOURS = int(os.environ.get("GAPP_EN_WINDOW_HOURS", "24"))  # сюжеты не старше этого
 
-# Блоги /blog/... (gapp/blog.py): пересказы англоязычных автоизданий и переводы пресс-релизов на русский
+# Блоги /blog/... (gapp/blog.py): пересказы зарубежных авто- и киберизданий и переводы пресс-релизов на русский
 # и азербайджанский. Источники в blogs.yaml. Работают, только если задан ANTHROPIC_API_KEY. Выключить: GAPP_BLOG=0.
 BLOGS_PATH = Path(os.environ.get("GAPP_BLOGS", BASE_DIR / "blogs.yaml"))
 BLOG_ON = os.environ.get("GAPP_BLOG", "1") in ("1", "true", "yes")
@@ -147,7 +147,7 @@ BLOG_POLL_MINUTES = int(os.environ.get("GAPP_BLOG_POLL_MINUTES", "30"))  # ка�
 # Фото и видео оригинала у пересказов (по ссылке, к нам не скачиваются). Выключить: GAPP_BLOG_MEDIA=0.
 BLOG_MEDIA = os.environ.get("GAPP_BLOG_MEDIA", "1") not in ("0", "false", "no", "")
 BLOG_MAX_AGE_HOURS = int(os.environ.get("GAPP_BLOG_MAX_AGE_HOURS", "48"))  # статьи старше этого не берём
-# Блоги: адрес → название и описание по языкам.
+# Блоги: адрес → название и описание по языкам. Ссылки в меню в этом порядке. Лимиты выше общие на все блоги.
 BLOGS = {
     "avto": {
         "ru": {"name": "Автоблог", "h1": "Автоблог: новости мирового автопрома",
@@ -159,6 +159,18 @@ BLOGS = {
                        "yeniliklər, test-sürüşlər və sənaye xəbərləri, Azərbaycan dilində.",
                "lead": "Dünya avtomobil nəşrlərindən əsas xəbərlər və istehsalçıların press-relizləri. "
                        "Xülasələrdə orijinala keçid var."},
+    },
+    "kiber": {
+        "ru": {"name": "Кибербезопасность", "h1": "Кибербезопасность: хакерские атаки, утечки и уязвимости",
+               "desc": "Новости кибербезопасности на русском языке: хакерские атаки и вымогатели, утечки данных, "
+                       "уязвимости и обновления, по материалам ведущих мировых изданий.",
+               "lead": "Главное о хакерских атаках, утечках данных и уязвимостях из ведущих изданий о кибербезопасности. "
+                       "Пересказы ведут на оригинал."},
+        "az": {"name": "Kibertəhlükəsizlik", "h1": "Kibertəhlükəsizlik: haker hücumları, sızmalar və boşluqlar",
+               "desc": "Azərbaycan dilində kibertəhlükəsizlik xəbərləri: haker hücumları və fidyə proqramları, "
+                       "məlumat sızmaları, boşluqlar və yeniləmələr, aparıcı dünya nəşrlərinin materialları əsasında.",
+               "lead": "Kibertəhlükəsizlik üzrə aparıcı nəşrlərdən haker hücumları, məlumat sızmaları və boşluqlar "
+                       "haqqında əsas xəbərlər. Xülasələrdə orijinala keçid var."},
     },
 }
 
@@ -283,9 +295,10 @@ I18N = {
         "about_link": "О проекте", "rights": "Правообладателям", "bot": "О боте",
         # блоги (/blog/...)
         "blog": "/blog/", "blog_retell": "Пересказ материала {name}", "blog_press": "Пресс-релиз {name}",
-        "blog_orig": "Читать оригинал на сайте {name} (на английском)",
+        "blog_orig": "Читать оригинал на сайте {name} ({lang})",
+        "blog_langs": {"en": "на английском", "ru": "на русском", "de": "на немецком", "tr": "на турецком"},
         "blog_press_orig": "Оригинал пресс-релиза на сайте {name} (на английском)",
-        "blog_note": ("Пересказ подготовлен Gapp.az автоматически, с помощью ИИ, по материалу на английском языке. "
+        "blog_note": ("Пересказ подготовлен Gapp.az автоматически, с помощью ИИ, по материалу зарубежного издания. "
                       "Подробности в оригинале."),
         "blog_press_note": "Перевод пресс-релиза выполнен автоматически, с помощью ИИ. Официальный текст на английском по ссылке.",
         "blog_more": "Ещё в разделе «{name}»", "blog_empty": "Первые материалы появятся в ближайшие часы.",
@@ -348,9 +361,10 @@ I18N = {
         "foot": "Gapp.az Azərbaycan nəşrlərinin xəbərlərini toplayır və mənbənin saytına yönləndirir",
         "about_link": "Layihə haqqında", "rights": "Müəllif hüququ sahiblərinə", "bot": "Bot haqqında",
         "blog": "/az/blog/", "blog_retell": "{name} materialının xülasəsi", "blog_press": "{name} press-relizi",
-        "blog_orig": "Orijinalı {name} saytında oxu (ingilis dilində)",
+        "blog_orig": "Orijinalı {name} saytında oxu ({lang})",
+        "blog_langs": {"en": "ingilis dilində", "ru": "rus dilində", "de": "alman dilində", "tr": "türk dilində"},
         "blog_press_orig": "Press-relizin orijinalı {name} saytında (ingilis dilində)",
-        "blog_note": ("Xülasə ingilis dilindəki material əsasında Gapp.az tərəfindən süni intellekt vasitəsilə avtomatik "
+        "blog_note": ("Xülasə xarici nəşrin materialı əsasında Gapp.az tərəfindən süni intellekt vasitəsilə avtomatik "
                       "hazırlanıb. Ətraflı məlumat orijinaldadır."),
         "blog_press_note": "Press-relizin tərcüməsi süni intellekt vasitəsilə avtomatik edilib. Rəsmi ingiliscə mətn keçiddədir.",
         "blog_more": "«{name}» bölməsində daha", "blog_empty": "İlk materiallar yaxın saatlarda dərc olunacaq.",

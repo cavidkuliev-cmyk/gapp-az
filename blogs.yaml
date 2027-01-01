@@ -1,5 +1,5 @@
-# Блоги Gapp.az (/blog/...): англоязычные источники, по которым gapp/blog.py пишет материалы
-# на русском и азербайджанском.
+# Блоги Gapp.az (/blog/...): зарубежные источники, по которым gapp/blog.py пишет материалы
+# на русском и азербайджанском. lang — язык источника (en по умолчанию, ru...).
 #
 # retell — пересказ: заголовок и 3–5 предложений своими словами со ссылкой на оригинал.
 #          Статьи этих изданий защищены авторским правом, поэтому целиком их не переводим и фото не берём.
@@ -8,6 +8,7 @@
 #
 # Проверить ленты на сервере: docker compose exec collector python -m gapp.blog --check
 # Выключить источник: active: false.
+# Новый блог добавляется ещё и в config.BLOGS (название) и в blog.TOPICS (тема).
 
 avto:
   retell:
@@ -36,3 +37,34 @@ avto:
       feed: https://pressroom.toyota.com/feed/
     - name: Nissan
       feed: https://global.nissannews.com/en/rss
+
+# Кибербезопасность (/blog/kiber). Проверено 2026-12-31: ленты живые, robots.txt разрешает ботов.
+# Не взяты: Dark Web Informer (платная лента, условия запрещают перепубликацию), Ransomware.live (коммерческое
+# использование только с письменного согласия), BleepingComputer и Dark Reading (robots.txt закрыт для ИИ-ботов),
+# The Register (доступ ботов платный, TollBit), heise Security (лента закрыта в robots.txt).
+kiber:
+  retell:
+    - name: The Hacker News
+      feed: https://feeds.feedburner.com/TheHackersNews
+    - name: The Record
+      feed: https://therecord.media/feed
+    - name: SecurityWeek
+      feed: https://www.securityweek.com/feed/
+    - name: Krebs on Security
+      feed: https://krebsonsecurity.com/feed/
+    - name: Help Net Security
+      feed: https://www.helpnetsecurity.com/feed/
+    - name: CyberScoop
+      feed: https://cyberscoop.com/feed/
+    - name: SecurityLab.ru
+      feed: https://www.securitylab.ru/_services/export/rss/
+      lang: ru
+    - name: Anti-Malware.ru
+      feed: https://www.anti-malware.ru/news/feed
+      lang: ru
+    - name: Хакер
+      feed: https://xakep.ru/feed/
+      lang: ru
+    - name: Хабр
+      feed: https://habr.com/ru/rss/hubs/infosecurity/news/?fl=ru
+      lang: ru

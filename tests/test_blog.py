@@ -215,3 +215,49 @@ def test_size_prefix_copies_are_one_photo():
              {"type": "image", "url": base + "a-pair-of-toyotas-1798573407.jpg"}]
     assert [m["url"] for m in scrape.dedupe_images(items)] == [base + "l-intro-1798573405.jpg",
                                                                 base + "a-pair-of-toyotas-1798573407.jpg"]
+
+
+CYBER_RSS = f"""<?xml version="1.0"?><rss version="2.0"><channel><title>Lab</title>
+<item><title>Вымогатели атаковали больницу</title><link>https://lab.example/news/1</link><pubDate>{PUB}</pubDate>
+<description>{"Группировка заявила об атаке на сеть больниц и требует выкуп в биткоинах. " * 10}</description></item>
+</channel></rss>"""
+CYBER = ("HEADLINE_RU: Группировка вымогателей заявила об атаке на сеть больниц\n"
+         "TEXT_RU: Хакерская группировка заявила, что атаковала сеть больниц и требует выкуп. Сами больницы атаку "
+         "пока не подтвердили. По словам злоумышленников, они получили доступ к внутренним системам. Пациентам "
+         "советуют следить за сообщениями клиник и не открывать подозрительные письма.\n"
+         "HEADLINE_AZ: Fidyə proqramı qrupu xəstəxanalar şəbəkəsinə hücum etdiyini bildirib\n"
+         "TEXT_AZ: Haker qrupu xəstəxanalar şəbəkəsinə hücum etdiyini və fidyə tələb etdiyini bildirib. "
+         "Xəstəxanalar hücumu hələ təsdiqləməyib. Hücumçuların sözlərinə görə, onlar daxili sistemlərə giriş əldə "
+         "ediblər. Pasiyentlərə klinikaların açıqlamalarını izləmək və şübhəli məktubları açmamaq tövsiyə olunur.")
+
+
+def test_cyber_blog_russian_source(conn, monkeypatch):
+    setup(conn, monkeypatch)
+    monkeypatch.setattr(blog, "load_sources", lambda path=None: [
+        {"blog": "kiber", "kind": "retell", "name": "Lab", "feed": "https://lab.example/rss", "lang": "ru"}])
+    monkeypatch.setattr(config, "BLOG_MEDIA", False)
+    client = fake(reply=CYBER)
+    assert blog.run(conn, FakeHttp({"https://lab.example/rss": CYBER_RSS}), NOW, client, robots=AllowAll())["blog"] == 1
+    system = client.messages.calls[0]["system"]
+    assert "cybersecurity" in system and "article in Russian" in system and "not a copy" in system
+    assert "exploit code" in system and "their claim" in system and "private individuals" in system
+    assert "Outlet: Lab" in client.messages.calls[0]["messages"][0]["content"]
+    post = conn.execute("SELECT * FROM blog_posts").fetchone()
+    assert post["lang"] == "ru" and post["blog"] == "kiber" and post["status"] == "ok"
+
+    from gapp.web import app, blog_path
+    web = TestClient(app)
+    home = web.get("/blog/kiber").text
+    assert "Кибербезопасность" in home and "заявила об атаке" in home
+    page = web.get(blog_path(post, "ru")).text
+    assert "Читать оригинал на сайте Lab (на русском)" in page and "по материалу зарубежного издания" in page
+    assert 'class="on" aria-current="page">Кибербезопасность' in page and 'class="on" aria-current="page">Автоблог' not in page
+    assert "Orijinalı Lab saytında oxu (rus dilində)" in web.get(blog_path(post, "az")).text
+    front = web.get("/").text
+    assert 'href="/blog/avto"' in front and 'href="/blog/kiber"' in front and 'href="/az/blog/kiber"' in web.get("/az").text
+
+
+def test_cyber_sources_in_file():
+    kiber = [s for s in blog.load_sources() if s["blog"] == "kiber"]
+    assert len(kiber) == 10 and {s["lang"] for s in kiber} == {"en", "ru"}
+    assert not any(bad in s["feed"] for s in kiber for bad in ("darkwebinformer", "ransomware.live", "bleepingcomputer"))

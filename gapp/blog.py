@@ -1,4 +1,6 @@
-"""Блоги Gapp.az (/blog/avto и /az/blog/avto): материалы на русском и азербайджанском по англоязычным источникам.
+"""Блоги Gapp.az (/blog/avto — авто, /blog/kiber — кибербезопасность, и то же под /az/): материалы на русском и
+азербайджанском по зарубежным источникам (язык источника — поле lang в blogs.yaml, по умолчанию en).
+Тема каждого блога (о чём писать, что пропускать) — в TOPICS.
 
 Источники в blogs.yaml, двух видов:
 - retell: крупные автоиздания (Motor1, Autocar...). Их статьи защищены авторским правом, поэтому Claude
@@ -45,47 +47,87 @@ MAX_PAGE_BYTES = 5_000_000
 MEDIA_LIMIT = 12             # фото и видео оригинала на странице материала
 BACKFILL_PER_PASS = 2
 
-COMMON = (
-    "Write in two languages: Russian, and Azerbaijani (literary Azerbaijani in Latin script, as Azerbaijani "
-    "news sites write it). Keep car model names, trim levels and company names in Latin script as in the "
-    "original (Toyota Land Cruiser, BMW iX3). Neutral tone: no opinions of your own, no addressing the reader, "
-    "no exclamation marks.\n\n"
-    "If the article is the same news as one of the already published headlines listed by the user, answer with "
-    "the single word DUPLICATE. If it is not news about cars, the car industry, motorsport or road transport "
-    "technology, or it is an advertisement, a sponsored post, a deal or discount roundup, a shopping or "
-    "buying guide, a quiz, or a podcast or video with no text, answer with the single word SKIP.\n\n"
-)
+# Тема каждого блога: о чём он, какие статьи пропускать, как писать имена и цифры.
+TOPICS = {
+    "avto": {
+        "blog": "the car blog",
+        "outlet": "a car magazine",
+        "names": "Keep car model names, trim levels and company names in Latin script as in the original "
+                 "(Toyota Land Cruiser, BMW iX3).",
+        "skip": "If it is not news about cars, the car industry, motorsport or road transport technology, or it is "
+                "an advertisement, a sponsored post, a deal or discount roundup, a shopping or buying guide, a quiz, "
+                "or a podcast or video with no text, answer with the single word SKIP.",
+        "facts": "what happened or what was shown, and the key facts and figures (power, range, battery, price, "
+                 "dates, markets). Give power in horsepower (л.с. in Russian, a.g. in Azerbaijani) and distances and "
+                 "speeds in kilometres; if the article gives only miles, convert (1 mile = 1.609 km) and round. Keep "
+                 "prices in the original currency.",
+        "extra": "",
+    },
+    "kiber": {
+        "blog": "the cybersecurity blog",
+        "outlet": "a cybersecurity news site",
+        "names": "Keep the names of companies, products, software, malware and hacker groups in Latin script as in "
+                 "the original (Microsoft, Chrome, LockBit), and CVE numbers as they are.",
+        "skip": "If it is not news about cybersecurity (attacks, data breaches, vulnerabilities and patches, "
+                "ransomware, fraud and scams online, arrests and court cases of hackers, laws and state policy on "
+                "cybersecurity), or it is an advertisement, a sponsored post, a webinar or event announcement, a "
+                "product review or promotion of a security vendor, a job post, a quiz, or a podcast or video with no "
+                "text, answer with the single word SKIP.",
+        "facts": "who was attacked or what was found, who is behind it if known, what it means for ordinary users "
+                 "and what they should do (update, change a password), and key facts and figures (number of victims "
+                 "or records, dates, ransom amounts).",
+        "extra": "\n\nSafety rules for this topic: describe attacks and vulnerabilities only at the level of a news "
+                 "report. Never give technical details that would help repeat an attack: no exploit code, commands, "
+                 "step-by-step methods, malicious links, domains or IP addresses, passwords or leaked data. When "
+                 "hackers or a ransomware group claim an attack and the victim has not confirmed it, say that it is "
+                 "their claim. Do not name private individuals whose data leaked; companies and officials may be named.",
+    },
+}
 
-SYSTEM = {
-    "retell": (
-        "You are an editor of the car blog on Gapp.az, a news site for readers in Azerbaijan. You receive an "
-        "English article from a car magazine: headline and text. Retell its news briefly.\n\n"
-        + COMMON +
+LANG_NAMES = {"en": "English", "ru": "Russian", "de": "German", "tr": "Turkish", "fr": "French"}
+
+
+def system_prompt(blog: str, kind: str, lang: str = "en") -> str:
+    t = TOPICS.get(blog, TOPICS["avto"])
+    common = (
+        "Write in two languages: Russian, and Azerbaijani (literary Azerbaijani in Latin script, as Azerbaijani "
+        f"news sites write it). {t['names']} Neutral tone: no opinions of your own, no addressing the reader, "
+        "no exclamation marks.\n\n"
+        "If the article is the same news as one of the already published headlines listed by the user, answer with "
+        f"the single word DUPLICATE. {t['skip']}{t['extra']}\n\n"
+    )
+    if kind == "press":
+        return (
+            f"You translate press releases for {t['blog']} on Gapp.az, a news site for readers in Azerbaijan. Press "
+            "releases are published for the media to reprint, so translate the release in full.\n\n"
+            + common +
+            "HEADLINE: the translated title of the release.\n"
+            "TEXT: the full, accurate translation of the release. Keep every fact, figure, name and quote (translate "
+            "quotes and keep who said them). Add nothing, change nothing, no opinions. Leave out only: media contact "
+            "details, the standard \"About the company\" section, disclaimers and footnotes, lists of links, "
+            "hashtags. Keep the units of the original. Keep the paragraphs: one paragraph per line, with an empty "
+            "line between paragraphs. Do not use Markdown, bullets may stay as separate paragraphs.\n\n"
+            "Answer format:\n"
+            "HEADLINE_RU: ...\nTEXT_RU:\n...\nHEADLINE_AZ: ...\nTEXT_AZ:\n..."
+        )
+    language = LANG_NAMES.get(lang, "English")
+    same = (" The article is in Russian: the Russian text must still be your own short retelling, not a copy of "
+            "its sentences." if lang == "ru" else "")
+    return (
+        f"You are an editor of {t['blog']} on Gapp.az, a news site for readers in Azerbaijan. You receive an "
+        f"article in {language} from {t['outlet']}: headline and text. Retell its news briefly.\n\n"
+        + common +
         "HEADLINE: a factual headline, 40 to 110 characters, no clickbait, no quotes around it.\n"
-        "TEXT: one paragraph of 3 to 5 sentences, 350 to 750 characters: what happened or what was shown, and the "
-        "key facts and figures (power, range, battery, price, dates, markets). Give power in horsepower (л.с. in "
-        "Russian, a.g. in Azerbaijani) and distances and speeds in kilometres; if the article gives only miles, "
-        "convert (1 mile = 1.609 km) and round. Keep prices in the original currency.\n\n"
+        f"TEXT: one paragraph of 3 to 5 sentences, 350 to 750 characters: {t['facts']}\n\n"
         "Rules: write entirely in your own words. Do not translate the article's sentences, do not quote it and "
-        "do not follow its structure: this is a short retelling, not a translation. Use only facts from the "
-        "article, add nothing yourself. Do not mention the magazine or the article itself.\n\n"
+        "do not follow its structure: this is a short retelling, not a translation." + same + " Use only facts "
+        "from the article, add nothing yourself. Do not mention the magazine or the article itself.\n\n"
         "Answer format, plain text without Markdown:\n"
         "HEADLINE_RU: ...\nTEXT_RU: ...\nHEADLINE_AZ: ...\nTEXT_AZ: ..."
-    ),
-    "press": (
-        "You translate carmakers' press releases for the car blog on Gapp.az, a news site for readers in "
-        "Azerbaijan. Press releases are published for the media to reprint, so translate the release in full.\n\n"
-        + COMMON +
-        "HEADLINE: the translated title of the release.\n"
-        "TEXT: the full, accurate translation of the release. Keep every fact, figure, name and quote (translate "
-        "quotes and keep who said them). Add nothing, change nothing, no opinions. Leave out only: media contact "
-        "details, the standard \"About the company\" section, disclaimers and footnotes, lists of links, "
-        "hashtags. Keep the units of the original. Keep the paragraphs: one paragraph per line, with an empty "
-        "line between paragraphs. Do not use Markdown, bullets may stay as separate paragraphs.\n\n"
-        "Answer format:\n"
-        "HEADLINE_RU: ...\nTEXT_RU:\n...\nHEADLINE_AZ: ...\nTEXT_AZ:\n..."
-    ),
-}
+    )
+
+
+SYSTEM = {kind: system_prompt("avto", kind) for kind in KINDS}   # для совместимости: промпты автоблога
 
 
 def iso(dt: datetime) -> str:
@@ -97,7 +139,7 @@ def enabled() -> bool:
 
 
 def load_sources(path=None) -> list[dict]:
-    """Источники из blogs.yaml: [{"blog", "kind", "name", "feed"}], только активные и известных блогов."""
+    """Источники из blogs.yaml: [{"blog", "kind", "name", "feed", "lang"}], только активные и известных блогов."""
     path = path or config.BLOGS_PATH
     try:
         with open(path, encoding="utf-8") as fh:
@@ -111,7 +153,8 @@ def load_sources(path=None) -> list[dict]:
         for kind in KINDS:
             for src in kinds.get(kind) or []:
                 if src.get("feed") and src.get("name") and src.get("active", True):
-                    out.append({"blog": blog, "kind": kind, "name": str(src["name"]), "feed": str(src["feed"])})
+                    out.append({"blog": blog, "kind": kind, "name": str(src["name"]), "feed": str(src["feed"]),
+                                "lang": str(src.get("lang") or "en")})
     return out
 
 
@@ -153,7 +196,8 @@ def parse_feed(body: bytes, src: dict, now: datetime) -> list[dict]:
         html = _entry_html(entry)
         text = scrape.feed_body(html) or clean_text(re.sub(r"<[^>]+>", " ", html))
         out.append({
-            "blog": src["blog"], "kind": src["kind"], "source": src["name"], "url": url, "title": title,
+            "blog": src["blog"], "kind": src["kind"], "source": src["name"], "lang": src.get("lang", "en"),
+            "url": url, "title": title,
             "text": text, "published": _entry_time(entry, now),
             "image": _entry_image(entry, html, url) if src["kind"] == "press" else "",
         })
@@ -181,9 +225,9 @@ def poll(conn, client, now: datetime, sources=None) -> int:
             if item["published"] < since:
                 continue
             cur = conn.execute(
-                "INSERT OR IGNORE INTO blog_posts(blog, kind, source, url, orig_title, orig_text, image, published_at, "
-                "created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (item["blog"], item["kind"], item["source"], item["url"], item["title"], item["text"][:30000],
+                "INSERT OR IGNORE INTO blog_posts(blog, kind, source, lang, url, orig_title, orig_text, image, "
+                "published_at, created_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (item["blog"], item["kind"], item["source"], item["lang"], item["url"], item["title"], item["text"][:30000],
                  item["image"], iso(item["published"]), iso(now)))
             added += cur.rowcount
     conn.execute("INSERT INTO meta(key, value) VALUES('blog_polled', ?) "
@@ -272,7 +316,10 @@ def _cut(text: str, limit: int) -> str:
 
 def build_prompt(row, text: str, known: list[str]) -> str:
     parts = ["Already published headlines:\n" + ("\n".join(f"- {t}" for t in known) if known else "none")]
-    who = "Carmaker" if row["kind"] == "press" else "Magazine"
+    if row["blog"] == "avto":
+        who = "Carmaker" if row["kind"] == "press" else "Magazine"
+    else:
+        who = "Company" if row["kind"] == "press" else "Outlet"
     parts.append(f"{who}: {row['source']}\nHeadline: {row['orig_title']}\n\nText:\n{_cut(text, INPUT_LIMIT[row['kind']])}")
     return "\n\n".join(parts)
 
@@ -341,7 +388,7 @@ def write_one(client, row, text: str, known: list[str]) -> tuple[str, dict]:
     response = client.messages.create(
         model=config.BLOG_MODEL,
         max_tokens=MAX_TOKENS[row["kind"]],
-        system=SYSTEM[row["kind"]],
+        system=system_prompt(row["blog"], row["kind"], row["lang"]),
         output_config={"effort": "low"},
         messages=[{"role": "user", "content": build_prompt(row, text, known)}],
     )
