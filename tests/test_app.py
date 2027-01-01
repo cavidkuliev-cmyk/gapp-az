@@ -60,6 +60,7 @@ def test_pages(conn):
     ingest(conn, 1, item("Центробанк Азербайджана объявил курс маната на завтра", "https://a.az/1"))
     ingest(conn, 2, item("Центробанк объявил официальный курс маната на завтра", "https://b.az/9"))
     ingest(conn, 2, item("Сборная <Азербайджана> назвала состав на матч", "https://b.az/10"))
+    conn.execute("UPDATE stories SET recap = 'Свой пересказ Gapp.az.' WHERE source_count = 2")
     conn.commit()
     from gapp.web import app
 
@@ -101,6 +102,28 @@ def test_pages(conn):
     assert "Sitemap:" in client.get("/robots.txt").text
     assert client.get("/healthz").text == "ok"
     assert client.get("/o-proekte").status_code == 200
+
+
+def test_story_without_recap_is_noindex(conn, monkeypatch):
+    ingest(conn, 1, item("Центробанк Азербайджана объявил курс маната на завтра", "https://a.az/1"))
+    ingest(conn, 2, item("Центробанк объявил официальный курс маната на завтра", "https://b.az/9", minutes_ago=60))
+    conn.commit()
+    from gapp.web import app
+
+    client = TestClient(app)
+    path = "/novost/tsentrobank-azerbaydzhana-obyavil-kurs-manata-na-zavtra-1"
+    assert 'content="noindex, follow"' in client.get(path).text
+    assert path not in client.get("/sitemap.xml").text and path not in client.get("/news-sitemap.xml").text
+
+    conn.execute("UPDATE stories SET recap = 'Свой пересказ Gapp.az.' WHERE id = 1")
+    conn.commit()
+    assert 'content="index, follow' in client.get(path).text
+    assert path in client.get("/sitemap.xml").text and path in client.get("/news-sitemap.xml").text
+
+    conn.execute("UPDATE stories SET recap = '' WHERE id = 1")
+    conn.commit()
+    monkeypatch.setattr(config, "INDEX_NEED_RECAP", False)       # выключатель GAPP_INDEX_NEED_RECAP=0
+    assert 'content="index, follow' in client.get(path).text and path in client.get("/sitemap.xml").text
 
 
 def test_sync_sources_drops_disabled_feeds(tmp_path):

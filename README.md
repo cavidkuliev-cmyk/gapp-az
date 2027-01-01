@@ -7,7 +7,7 @@
 - `gapp/collector.py` опрашивает ленты из `sources.yaml` раз в 3 минуты, берёт материалы на языке источника (`lang: ru` по умолчанию или `lang: az`), определяет рубрику и складывает всё в SQLite.
 - `gapp/web.py` отдаёт готовый HTML без клиентского JavaScript: главная, рубрики, страница сюжета, поиск, `sitemap.xml`, `news-sitemap.xml`, `rss.xml`, `robots.txt`.
 - Повторы отсекаются в три шага: канонический адрес, хеш заголовка внутри источника, сходство заголовков между источниками за 48 часов.
-- Страница сюжета открыта для индексации, когда о событии написали минимум два издания. Остальные получают `noindex, follow`.
+- Страница сюжета открыта для индексации, когда о событии написали минимум два издания и у сюжета есть свой пересказ «Кратко». Остальные получают `noindex, follow` и не попадают в карты сайта. Требование пересказа выключается `GAPP_INDEX_NEED_RECAP=0`.
 
 ## Запуск на своём компьютере
 
@@ -77,7 +77,7 @@ Caddy сам получит сертификат HTTPS. Для другого д
 
 ## Настройки
 
-Переменные окружения: `GAPP_DB`, `GAPP_SOURCES`, `GAPP_SITE_URL`, `GAPP_USER_AGENT`, `GAPP_POLL_INTERVAL`, `GAPP_STORY_WINDOW_HOURS`, `GAPP_STORY_SIMILARITY`, `GAPP_INDEX_MIN_SOURCES`, `GAPP_PAGE_FETCH_LIMIT`. Значения по умолчанию смотрите в `gapp/config.py`.
+Переменные окружения: `GAPP_DB`, `GAPP_SOURCES`, `GAPP_SITE_URL`, `GAPP_USER_AGENT`, `GAPP_POLL_INTERVAL`, `GAPP_STORY_WINDOW_HOURS`, `GAPP_STORY_SIMILARITY`, `GAPP_INDEX_MIN_SOURCES`, `GAPP_INDEX_NEED_RECAP`, `GAPP_PAGE_FETCH_LIMIT`. Значения по умолчанию смотрите в `gapp/config.py`.
 
 ## Полный текст, фото и видео
 

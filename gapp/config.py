@@ -26,6 +26,9 @@ STORY_WINDOW_HOURS = int(os.environ.get("GAPP_STORY_WINDOW_HOURS", "48"))
 STORY_SIMILARITY = float(os.environ.get("GAPP_STORY_SIMILARITY", "0.5"))
 # Сколько источников нужно сюжету, чтобы страница индексировалась.
 INDEX_MIN_SOURCES = int(os.environ.get("GAPP_INDEX_MIN_SOURCES", "2"))
+# Сюжет без своего пересказа («Кратко») закрыт от индексации: в нём только тексты изданий.
+# Выключить (индексировать все сюжеты от INDEX_MIN_SOURCES изданий): GAPP_INDEX_NEED_RECAP=0.
+INDEX_NEED_RECAP = os.environ.get("GAPP_INDEX_NEED_RECAP", "1") in ("1", "true", "yes")
 
 RUBRICS = [
     ("politika", "Политика"),
