@@ -60,11 +60,16 @@ kiber:
       feed: https://www.securitylab.ru/_services/export/rss/
       lang: ru
     - name: Anti-Malware.ru
-      feed: https://www.anti-malware.ru/news/feed
+      feed: https://www.anti-malware.ru/news1/feed
       lang: ru
     - name: Хакер
       feed: https://xakep.ru/feed/
       lang: ru
+    - name: Cyber Media
+      feed: https://securitymedia.org/rss/
+      lang: ru
+    # Хабр отвечает боту 403 (2027-01-01), защиту не обходим.
     - name: Хабр
       feed: https://habr.com/ru/rss/hubs/infosecurity/news/?fl=ru
       lang: ru
+      active: false
