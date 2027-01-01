@@ -17,7 +17,8 @@
 <meta property="og:locale" content="{{ L.locale }}">
 <meta property="og:image" content="{{ og_image or (site_url ~ '/static/og-default.png') }}">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" type="image/png" sizes="512x512" href="/static/icon-512.png">
+{% for name, code in (verify or {}).items() %}<meta name="{{ name }}" content="{{ code }}">
+{% endfor %}<link rel="icon" type="image/png" sizes="512x512" href="/static/icon-512.png">
 <link rel="apple-touch-icon" href="/static/icon-512.png">
 {% block head %}<meta property="og:type" content="website">{% endblock %}
 {% if crumbs %}<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": crumbs_ld(crumbs, L)} | tojson }}</script>

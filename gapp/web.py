@@ -122,7 +122,7 @@ def crumbs_ld(crumbs, L) -> list[dict]:
             for n, (name, path) in enumerate(items, 1)]
 
 
-templates.env.globals.update(crumbs_ld=crumbs_ld, site_url=config.SITE_URL, ga_id=config.GA_ID, adsense_id=config.ADSENSE_ID, telegram_public=config.TELEGRAM_PUBLIC, story_path=story_path, i18n=config.I18N)
+templates.env.globals.update(crumbs_ld=crumbs_ld, site_url=config.SITE_URL, ga_id=config.GA_ID, adsense_id=config.ADSENSE_ID, verify=config.VERIFY, telegram_public=config.TELEGRAM_PUBLIC, story_path=story_path, i18n=config.I18N)
 admin.templates.env.globals["story_path"] = story_path
 
 

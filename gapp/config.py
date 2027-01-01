@@ -208,6 +208,24 @@ def clean_adsense_id(value: str) -> str:
 
 ADSENSE_ID = clean_adsense_id(os.environ.get("GAPP_ADSENSE_ID", ""))
 
+
+# Подтверждение сайта в вебмастерах: код из мета-тега (то, что в content="...") или весь тег целиком.
+# Google Search Console: GAPP_GOOGLE_VERIFY, Bing Webmaster Tools: GAPP_BING_VERIFY,
+# Яндекс Вебмастер: GAPP_YANDEX_VERIFY. Пусто: тега нет. Значение не того вида игнорируется.
+def clean_verify(value: str) -> str:
+    value = (value or "").strip()
+    m = re.search(r"content\s*=\s*[\"']([^\"']*)[\"']", value)
+    if m:
+        value = m.group(1).strip()
+    return value if re.fullmatch(r"[A-Za-z0-9_\-]{6,100}", value) else ""
+
+
+VERIFY = {name: code for name, code in (
+    ("google-site-verification", clean_verify(os.environ.get("GAPP_GOOGLE_VERIFY", ""))),
+    ("msvalidate.01", clean_verify(os.environ.get("GAPP_BING_VERIFY", ""))),
+    ("yandex-verification", clean_verify(os.environ.get("GAPP_YANDEX_VERIFY", ""))),
+) if code}
+
 # Показывать ли на страницах новостей полный текст, фото и видео. Общий выключатель;
 # отдельному источнику показ отключается в sources.yaml строкой `full_text: false`.
 SHOW_FULL_TEXT = os.environ.get("GAPP_SHOW_FULL_TEXT", "1") not in ("0", "false", "no", "")
