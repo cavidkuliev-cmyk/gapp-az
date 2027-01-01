@@ -156,6 +156,7 @@ a{color:inherit;text-decoration:none}a:hover{color:#1a5fd0}
 <a href="{{ L.info }}">{{ L.info_link }}</a>
 <a href="{{ '/az/namaz-vaxti' if lang == 'az' else '/namaz' }}">{{ 'Namaz vaxtı' if lang == 'az' else 'Время намаза' }}</a>
 <a href="{{ '/az/ramazan' if lang == 'az' else '/ramazan' }}">{{ 'Ramazan təqvimi' if lang == 'az' else 'Календарь Рамазана' }}</a>
+<a href="{{ '/az/bayram-gunleri' if lang == 'az' else '/prazdniki' }}">{{ 'Bayram günləri' if lang == 'az' else 'Праздники и выходные' }}</a>
 <a href="{{ '/az/kesinti' if lang == 'az' else '/otklyucheniya' }}">{{ 'İşıq, su, qaz kəsintiləri' if lang == 'az' else 'Отключения света, воды и газа' }}</a>
 <a href="/video">{{ L.video }}</a>
 {% for b in blogs %}<a href="{{ blog_home(b, lang) }}">{{ blogs[b][lang].name }}</a>

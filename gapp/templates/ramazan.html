@@ -20,7 +20,7 @@
 {% endfor %}</table></div>
 <p class="muted">★ {{ R.qadr_l }}</p>
 <p class="muted" style="margin-top:14px">{{ R.note }}</p>
-<p><a href="{{ namaz_link[1] }}">{{ namaz_link[0] }} →</a></p>
+<p><a href="{{ namaz_link[1] }}">{{ namaz_link[0] }} →</a><br><a href="{{ '/az/bayram-gunleri' if lang == 'az' else '/prazdniki' }}">{{ 'Bayram və qeyri-iş günləri' if lang == 'az' else 'Праздники и выходные дни' }} →</a></p>
 <h2>{{ R.faq }}</h2>
 {% for q, a in faq %}<h3>{{ q }}</h3>
 <p>{{ a }}</p>
