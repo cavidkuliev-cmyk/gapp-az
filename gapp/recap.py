@@ -9,7 +9,9 @@
 - текст сохраняется в базе и не пишется заново; повтор только когда число изданий выросло вдвое
   (не больше RECAP_REFRESH_UNTIL источников);
 - не больше RECAP_DAILY_LIMIT запросов за сутки и RECAP_PER_PASS за один обход;
-- старые сюжеты дописываются только за последние RECAP_BACKFILL_DAYS дней, свежие идут первыми.
+- старые сюжеты дописываются только за последние RECAP_BACKFILL_DAYS дней, свежие идут первыми;
+- короткие пересказы прежней версии переписываются только у сюжетов от RECAP_UPGRADE_MIN_SOURCES изданий
+  и только когда новых сюжетов в очереди нет, в пределах тех же лимитов.
 
 Работает, только если на сервере в .env есть ANTHROPIC_API_KEY. Выключить: GAPP_RECAP=0.
 
@@ -27,15 +29,20 @@ from . import config
 log = logging.getLogger("gapp.recap")
 
 MAX_ARTICLES = 6         # сколько статей сюжета показываем модели
-EXCERPT = 900            # сколько знаков текста каждой статьи
-TEXT_LIMIT = 900         # предел длины готового пересказа
+EXCERPT = 1200           # сколько знаков текста каждой статьи
+TEXT_LIMIT = 1400        # предел длины готового пересказа
+# Версия пересказа: 2 — пять-восемь предложений (что известно, кто что заявил, что дальше).
+VERSION = 2
 
 SYSTEM = {
     "ru": (
         "Ты редактор новостного агрегатора Gapp.az. Тебе дают несколько материалов разных изданий об одном "
         "событии: название издания, заголовок, анонс и начало текста. Напиши краткий пересказ события на "
-        "русском языке: три-пять предложений, от 350 до 700 знаков, одним абзацем. Сведи вместе, что сообщают "
-        "разные издания: кто, что, где, когда, ключевые цифры и цитаты официальных лиц. Если издания расходятся "
+        "русском языке: пять-восемь предложений, от 600 до 1200 знаков, одним абзацем. Сведи вместе, что сообщают "
+        "разные издания: сначала что произошло и что известно (кто, что, где, когда, ключевые цифры), затем кто "
+        "что заявил (официальные лица, стороны, их слова своими словами или короткой цитатой), в конце что будет "
+        "дальше: сроки, следующие шаги, решения, но только если об этом пишут сами издания. Если материалы "
+        "короткие и фактов меньше, пиши короче, но не меньше трёх предложений; не растягивай текст повторами. Если издания расходятся "
         "в цифрах или деталях, скажи об этом и назови, кто что сообщает. Не пиши о самих изданиях и их "
         "материалах: насколько они подробны, обновлялись ли, что в них чего-то нет. Пиши нейтрально: без оценок, без мнений, "
         "без прогнозов и без обращений к читателю. Используй только факты из присланных материалов, ничего не "
@@ -47,8 +54,11 @@ SYSTEM = {
     "az": (
         "Sən Gapp.az xəbər aqreqatorunun redaktorusan. Sənə eyni hadisə haqqında müxtəlif nəşrlərin bir neçə "
         "materialı verilir: nəşrin adı, başlıq, anons və mətnin əvvəli. Hadisənin qısa xülasəsini Azərbaycan "
-        "dilində yaz: üç-beş cümlə, 350-700 işarə, bir abzas. Müxtəlif nəşrlərin yazdıqlarını birləşdir: kim, "
-        "nə, harada, nə vaxt, əsas rəqəmlər və rəsmi şəxslərin sitatları. Nəşrlər rəqəmlərdə və ya detallarda "
+        "dilində yaz: beş-səkkiz cümlə, 600-1200 işarə, bir abzas. Müxtəlif nəşrlərin yazdıqlarını birləşdir: "
+        "əvvəlcə nə baş verib və nə məlumdur (kim, nə, harada, nə vaxt, əsas rəqəmlər), sonra kim nə bəyan edib "
+        "(rəsmi şəxslər, tərəflər, onların sözləri öz sözlərinlə və ya qısa sitatla), sonda bundan sonra nə "
+        "olacaq: müddətlər, növbəti addımlar, qərarlar, amma yalnız nəşrlər bu barədə yazırsa. Materiallar qısadırsa "
+        "və fakt azdırsa, daha qısa yaz, amma üç cümlədən az olmasın; mətni təkrarlarla uzatma. Nəşrlər rəqəmlərdə və ya detallarda "
         "fərqlənirsə, bunu qeyd et və kimin nə yazdığını göstər. Nəşrlərin özləri və materialları haqqında "
         "yazma: nə qədər ətraflı olduqları, yenilənib-yenilənmədikləri, nəyin olmadığı. Neytral yaz: qiymətləndirmə, fikir, proqnoz və "
         "oxucuya müraciət olmadan. Yalnız göndərilən materiallardakı faktlardan istifadə et, özündən heç nə "
@@ -178,6 +188,19 @@ def pending(conn, now: datetime) -> list:
         (config.RECAP_MIN_SOURCES, since, config.RECAP_REFRESH_UNTIL)).fetchall()
 
 
+def upgradable(conn, now: datetime) -> list:
+    """Крупные сюжеты с коротким пересказом прежней версии, самые крупные первыми. Берутся, только когда
+    новых сюжетов в очереди нет, поэтому новым пересказам не мешают и лимиты не превышают."""
+    if config.RECAP_UPGRADE_MIN_SOURCES <= 0:
+        return []
+    since = iso(now - timedelta(days=config.RECAP_BACKFILL_DAYS))
+    return conn.execute(
+        "SELECT id, lang, source_count FROM stories "
+        "WHERE hidden = 0 AND source_count >= ? AND last_at >= ? AND recap_at != '' AND recap_v < ? "
+        "ORDER BY source_count DESC, last_at DESC LIMIT 500",
+        (max(config.RECAP_MIN_SOURCES, config.RECAP_UPGRADE_MIN_SOURCES), since, VERSION)).fetchall()
+
+
 def used_today(conn, now: datetime) -> int:
     return conn.execute("SELECT COUNT(*) FROM stories WHERE recap_at >= ?",
                         (iso(now - timedelta(hours=24)),)).fetchone()[0]
@@ -192,7 +215,7 @@ def run(conn, now: datetime, client: anthropic.Anthropic | None = None) -> dict:
     budget = min(config.RECAP_PER_PASS, config.RECAP_DAILY_LIMIT - used_today(conn, now))
     if budget <= 0:
         return stats
-    todo = pending(conn, now)[:budget]
+    todo = pending(conn, now)[:budget] or upgradable(conn, now)[:budget]
     if not todo:
         return stats
     client = client or anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY, max_retries=2, timeout=90)
@@ -215,12 +238,12 @@ def run(conn, now: datetime, client: anthropic.Anthropic | None = None) -> dict:
             break
         # Время ставим и при неудаче, чтобы не платить за один сюжет бесконечно. Прежний текст не стираем.
         if text:
-            conn.execute("UPDATE stories SET recap = ?, recap_at = ?, recap_sources = ? WHERE id = ?",
-                         (text, iso(now), row["source_count"], row["id"]))
+            conn.execute("UPDATE stories SET recap = ?, recap_at = ?, recap_sources = ?, recap_v = ? WHERE id = ?",
+                         (text, iso(now), row["source_count"], VERSION, row["id"]))
             stats["recap"] += 1
         else:
-            conn.execute("UPDATE stories SET recap_at = ?, recap_sources = ? WHERE id = ?",
-                         (iso(now), row["source_count"], row["id"]))
+            conn.execute("UPDATE stories SET recap_at = ?, recap_sources = ?, recap_v = ? WHERE id = ?",
+                         (iso(now), row["source_count"], VERSION, row["id"]))
             stats["recap_failed"] += 1
         conn.commit()
     return stats
@@ -235,7 +258,7 @@ def main() -> None:
             if not config.ANTHROPIC_API_KEY:
                 print("Ключа ANTHROPIC_API_KEY нет в .env: пересказы выключены.")
                 return
-            todo = pending(conn, now)
+            todo = pending(conn, now) or upgradable(conn, now)
             if not todo:
                 print("Нет сюжетов, которым нужен пересказ.")
                 return
@@ -258,6 +281,8 @@ def main() -> None:
         print(f"С пересказом: {done or 0} из {total} сюжетов от {config.RECAP_MIN_SOURCES} изданий")
         print(f"Запросов за сутки: {used_today(conn, now)} из {config.RECAP_DAILY_LIMIT}")
         print(f"Ждут пересказа: {len(pending(conn, now))}")
+        print(f"Ждут нового, длинного пересказа (от {config.RECAP_UPGRADE_MIN_SOURCES} изданий): "
+              f"{len(upgradable(conn, now))}")
 
 
 if __name__ == "__main__":

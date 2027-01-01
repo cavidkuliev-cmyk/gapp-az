@@ -124,6 +124,8 @@ RECAP_DAILY_LIMIT = int(os.environ.get("GAPP_RECAP_DAILY_LIMIT", "300"))
 RECAP_PER_PASS = int(os.environ.get("GAPP_RECAP_PER_PASS", "15"))
 # Пересказ переписывается, когда изданий стало вдвое больше, пока их меньше этого числа.
 RECAP_REFRESH_UNTIL = int(os.environ.get("GAPP_RECAP_REFRESH_UNTIL", "6"))
+# Короткие пересказы прежней версии переписываются у сюжетов от стольких изданий (когда очередь пуста); 0 выключает.
+RECAP_UPGRADE_MIN_SOURCES = int(os.environ.get("GAPP_RECAP_UPGRADE_MIN_SOURCES", "4"))
 # Насколько старые сюжеты дописывать.
 RECAP_BACKFILL_DAYS = int(os.environ.get("GAPP_RECAP_BACKFILL_DAYS", "30"))
 # Раздел отключений света, воды и газа (gapp/outages.py). Выключить разбор: GAPP_OUTAGES=0.
