@@ -367,6 +367,16 @@ def rubric_page(request: Request, lang: str, slug: str, page: int):
     )
 
 
+def story_indexable(item) -> bool:
+    """Открыт ли сюжет для поиска: от INDEX_MIN_SOURCES изданий и (если INDEX_NEED_RECAP) с пересказом «Кратко»."""
+    return item["source_count"] >= config.INDEX_MIN_SOURCES and (not config.INDEX_NEED_RECAP or bool(item["recap"]))
+
+
+def _indexable_sql() -> str:
+    """То же условие для карт сайта (параметр запроса: INDEX_MIN_SOURCES)."""
+    return "source_count >= ? AND hidden = 0" + (" AND recap != ''" if config.INDEX_NEED_RECAP else "")
+
+
 def story_page(request: Request, slug_id: str):
     """Страница сюжета. Язык берётся из самого сюжета, чужой адрес перенаправляется."""
     slug, _, raw_id = slug_id.rpartition("-")
@@ -395,7 +405,7 @@ def story_page(request: Request, slug_id: str):
         outage_links = [(f"{r['day'][8:10].lstrip('0')} {config.I18N[item['lang']]['months'][int(r['day'][5:7]) - 1]}, "
                          f"{kesinti.T[item['lang']]['service'][r['service']]}: {kesinti.place_label(r, item['lang'])}",
                          kesinti.outage_path(r, item["lang"])) for r in outage_rows]
-    indexable = item["source_count"] >= config.INDEX_MIN_SOURCES
+    indexable = story_indexable(item)
     # Полный текст показываем от первого источника, у которого он есть и разрешён.
     full = None
     if config.SHOW_FULL_TEXT:
@@ -1314,7 +1324,7 @@ def _xml(body: str) -> Response:
 def sitemap():
     with db.session() as conn:
         rows = conn.execute(
-            "SELECT id, slug, lang, last_at FROM stories WHERE source_count >= ? AND hidden = 0 ORDER BY last_at DESC LIMIT 20000",
+            f"SELECT id, slug, lang, last_at FROM stories WHERE {_indexable_sql()} ORDER BY last_at DESC LIMIT 20000",
             (config.INDEX_MIN_SOURCES,),
         ).fetchall()
     with db.session() as conn:
@@ -1362,7 +1372,7 @@ def sitemap():
 def news_sitemap():
     with db.session() as conn:
         rows = conn.execute(
-            "SELECT * FROM stories WHERE source_count >= ? AND hidden = 0 AND first_at >= ? "
+            f"SELECT * FROM stories WHERE {_indexable_sql()} AND first_at >= ? "
             "ORDER BY first_at DESC LIMIT 1000",
             (config.INDEX_MIN_SOURCES, iso_ago(hours=48)),
         ).fetchall()

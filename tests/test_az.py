@@ -75,7 +75,10 @@ def test_az_pages_are_separate_from_russian(conn):
     path = f"/az/xeber/{story['slug']}-{story['id']}"
     page = client.get(path)
     assert page.status_code == 200 and "Bu barədə kim yazır" in page.text
-    assert 'content="index, follow' in page.text
+    assert 'content="noindex, follow"' in page.text          # без «Qısaca» закрыт от индексации
+    conn.execute("UPDATE stories SET recap = 'Gapp.az xülasəsi.' WHERE id = ?", (story["id"],))
+    conn.commit()
+    assert 'content="index, follow' in client.get(path).text
     moved = client.get(f"/novost/{story['slug']}-{story['id']}", follow_redirects=False)
     assert moved.status_code == 301 and moved.headers["location"] == path
 
