@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block head %}<meta property="og:type" content="website">
+<script type="application/ld+json">{{ faq_ld | tojson }}</script>{% endblock %}
+{% block content %}
+<main class="info">
+<nav class="muted" aria-label="{{ L.crumbs }}"><a href="{{ L.home }}">{{ L.main }}</a></nav>
+<h1>{{ h1 }}</h1>
+<p><b>{{ banner }}</b></p>
+<h2>{{ table }}</h2>
+<div class="scroll"><table class="wide">
+<tr><th scope="col">{{ B.date }}</th><th scope="col">{{ B.weekday }}</th><th scope="col">{{ B.holiday }}</th><th scope="col">{{ B.rest }}</th></tr>
+{% for r in rows %}<tr{% if r.on %} class="on"{% endif %}><th scope="row">{{ r.date }}</th><td>{{ r.weekday }}</td><td>{% if r.transfer %}{{ r.name }}<br><span class="muted">{{ r.note }}</span>{% else %}<b>{{ r.name }}</b>{% if r.mourning %}<br><span class="muted">{{ B.mourning_note }}</span>{% endif %}{% endif %}</td><td>{% if r.rest_n > 1 %}{{ r.rest }} ({{ r.rest_n }} {{ B.days_off }}){% elif r.rest_n %}{{ r.rest }}{% endif %}</td></tr>
+{% endfor %}</table></div>
+<h2>{{ long_h }}</h2>
+<ul>{% for s in long %}<li>{{ s }}</li>{% endfor %}</ul>
+<h2>{{ stats_h }}</h2>
+<p>{{ stats }}</p>
+<p><a href="{{ ramazan_link[1] }}">{{ ramazan_link[0] }} →</a><br><a href="{{ namaz_link[1] }}">{{ namaz_link[0] }} →</a></p>
+<h2>{{ B.faq }}</h2>
+{% for q, a in faq %}<h3>{{ q }}</h3>
+<p>{{ a }}</p>
+{% endfor %}
+<p class="muted" style="margin-top:14px">{{ note }}</p>
+</main>
+{% endblock %}

@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import admin, config, db, digest, info, kesinti, namaz, ramazan, scrape, textutil, trends, views
+from . import admin, bayram, config, db, digest, info, kesinti, namaz, ramazan, scrape, textutil, trends, views
 from .textutil import slugify
 
 BAKU = timezone(timedelta(hours=4))
@@ -1314,6 +1314,93 @@ def ramazan_az(request: Request, slug: str = namaz.DEFAULT):
     return ramazan_page(request, "az", slug)
 
 
+# --- Праздники и нерабочие дни (gapp/bayram.py): таблица, переносы, длинные выходные ---
+def bayram_page(request: Request, lang: str):
+    L, B, year = config.I18N[lang], bayram.T[lang], bayram.YEAR
+    y, names, wd = bayram.YEARS[year], bayram.NAMES[lang], bayram.WEEKDAYS[lang]
+    today = namaz.today()
+
+    def label(d):
+        return namaz.date_label(d, L["months"])
+
+    def span(a, b):
+        if a == b:
+            return label(a)
+        return f"{a.day}–{label(b)}" if a.month == b.month else f"{label(a)} – {label(b)}"
+
+    def run_text(d):
+        a, b = bayram.off_run(d, year)
+        return B["long_row"].format(span=span(a, b), n=bayram.days_word((b - a).days + 1, lang))
+
+    rows = []
+    for first, last, key in y["holidays"]:
+        a, b = bayram.off_run(first, year)
+        rows.append({"date": span(first, last), "weekday": ", ".join(
+                         wd[(first + timedelta(days=i)).weekday()] for i in range((last - first).days + 1)),
+                     "name": names[key], "mourning": key == "mourning", "on": first <= today <= last,
+                     "rest": span(a, b), "rest_n": (b - a).days + 1})
+    for d, key in sorted(y["transfers"].items()):
+        rows.append({"date": label(d), "weekday": wd[d.weekday()], "name": B["transfer"],
+                     "note": B["transfer_for"].format(name=names[key]), "on": d == today, "transfer": True,
+                     "rest": "", "rest_n": 0, "sort": d})
+    first_day = {names[k]: f for f, _, k in y["holidays"]}
+    rows.sort(key=lambda r: r.get("sort") or first_day[r["name"]])
+    long = [B["long_row"].format(span=span(a, b), n=bayram.days_word((b - a).days + 1, lang))
+            for a, b in bayram.long_weekends(year)]
+    hol = {k: (f, l) for f, l, k in y["holidays"]}
+    by_key = {}
+    for d, k in y["transfers"].items():
+        by_key.setdefault(k, []).append(d)
+    fill = {"year": year, "novruz": span(*hol["novruz"]), "ramazan": span(*hol["ramazan"]),
+            "qurban": span(*hol["qurban"]), "work": y["work_days"], "hours": y["work_hours"]}
+    tr = by_key["novruz"]
+    faq = [
+        (B["q_novruz"].format(**fill), B["a_novruz"].format(transfers=span(min(tr), max(tr)),
+                                                            long=run_text(hol["novruz"][0]), **fill)),
+        (B["q_ramazan"].format(**fill), B["a_ramazan"].format(long=run_text(hol["ramazan"][0]), **fill)),
+        (B["q_qurban"].format(**fill), B["a_qurban"].format(transfer=label(by_key["qurban"][0]),
+                                                            long=run_text(hol["qurban"][0]), **fill)),
+        (B["q_work"].format(**fill), B["a_work"].format(**fill)),
+        (B["q_rule"].format(**fill), B["a_rule"].format(
+            transfers=", ".join(label(d) for d in sorted(y["transfers"])), **fill)),
+    ]
+    faq_ld = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+        {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]}
+    now = bayram.holiday_days(year).get(today) or y["transfers"].get(today)
+    nxt = bayram.next_holiday(today, year)
+    if now:
+        banner = B["today"].format(name=names[now])
+    elif nxt:
+        banner = B["next"].format(name=names[nxt[2]], date=span(nxt[0], nxt[1]),
+                                  days=bayram.days_word((nxt[0] - today).days, lang))
+    else:
+        banner = B["over"].format(year=year)
+    with db.session() as conn:
+        views.count(conn, request, section="bayram")
+    response = render(
+        request, "bayram.html", lang, B=B, rows=rows, long=long, faq=faq, faq_ld=faq_ld, banner=banner,
+        h1=B["h1"].format(**fill), title=B["title"].format(**fill), description=B["desc"].format(**fill),
+        table=B["table"].format(year=year), long_h=B["long"].format(year=year), stats_h=B["stats"].format(year=year),
+        stats=B["stats_text"].format(**fill), note=B["note"].format(year=year),
+        ramazan_link=(B["ramazan_link"].format(year=ramazan.YEAR), ramazan.path(namaz.DEFAULT, lang)),
+        namaz_link=(B["namaz_link"], namaz.path(namaz.DEFAULT, lang)),
+        canonical=bayram.path(lang), crumbs=[(B["section"].format(year=year), bayram.path(lang))],
+        alternates={code: bayram.path(code) for code in config.LANGS},
+    )
+    response.headers["Cache-Control"] = "public, max-age=600"
+    return response
+
+
+@app.get("/prazdniki", response_class=HTMLResponse)
+def bayram_ru(request: Request):
+    return bayram_page(request, "ru")
+
+
+@app.get("/az/bayram-gunleri", response_class=HTMLResponse)
+def bayram_az(request: Request):
+    return bayram_page(request, "az")
+
+
 @app.get("/o-proekte", response_class=HTMLResponse)
 def about(request: Request):
     return about_page(request, "ru")
@@ -1415,6 +1502,7 @@ def sitemap():
         urls.append(f"<url><loc>{config.SITE_URL}{L['info']}</loc></url>")
         urls += [f"<url><loc>{config.SITE_URL}{namaz.path(c[0], code)}</loc></url>" for c in namaz.CITIES]
         urls += [f"<url><loc>{config.SITE_URL}{ramazan.path(c[0], code)}</loc></url>" for c in namaz.CITIES]
+        urls.append(f"<url><loc>{config.SITE_URL}{bayram.path(code)}</loc></url>")
         urls.append(f"<url><loc>{config.SITE_URL}{L['digest']}</loc></url>")
         urls.append(f"<url><loc>{config.SITE_URL}{L['trends_path']}</loc></url>")
         urls += [f"<url><loc>{config.SITE_URL}{L['rubric']}{slug}</loc></url>" for slug, _ in L["rubrics"]]
