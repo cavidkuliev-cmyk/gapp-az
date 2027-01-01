@@ -12,6 +12,7 @@
 <tr><th scope="col">{{ N.date }}</th>{% for key in prayers %}<th scope="col" class="n">{{ names[key] }}</th>{% endfor %}</tr>
 {% for r in rows %}<tr{% if r.today %} class="on"{% endif %}><th scope="row">{{ r.label }}</th>{% for v in r.times %}<td class="n">{{ v }}</td>{% endfor %}</tr>
 {% endfor %}</table></div>
+<p><a href="{{ ramazan_link[1] }}">{{ ramazan_link[0] }} →</a></p>
 <h2>{{ N.cities }}</h2>
 <ul class="cities">{% for s, name, path in cities %}<li>{% if s == slug %}<b>{{ name }}</b>{% else %}<a href="{{ path }}">{{ name }}</a>{% endif %}</li>{% endfor %}</ul>
 <p class="muted" style="margin-top:14px">{{ N.note }}</p>

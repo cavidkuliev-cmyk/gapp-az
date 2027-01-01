@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import admin, config, db, digest, info, kesinti, namaz, scrape, textutil, trends, views
+from . import admin, config, db, digest, info, kesinti, namaz, ramazan, scrape, textutil, trends, views
 from .textutil import slugify
 
 BAKU = timezone(timedelta(hours=4))
@@ -1202,8 +1202,9 @@ def namaz_page(request: Request, lang: str, slug: str = namaz.DEFAULT):
     rows = []
     for n in range(namaz.DAYS):
         d = day + timedelta(days=n)
+        td = namaz.city_times(slug, d)
         rows.append({"label": f"{L['weekdays'][d.weekday()]} {d.day:02d}.{d.month:02d}", "today": n == 0,
-                     "times": [namaz.hhmm(v) for v in namaz.city_times(slug, d).values()]})
+                     "times": [namaz.hhmm(td[k]) for k in namaz.PRAYERS]})
     next_key, next_at = namaz.next_prayer(slug, now)
     with db.session() as conn:
         views.count(conn, request, section="namaz")
@@ -1213,6 +1214,7 @@ def namaz_page(request: Request, lang: str, slug: str = namaz.DEFAULT):
     response = render(
         request, "namaz.html", lang, N=N, names=namaz.NAMES[lang], prayers=namaz.PRAYERS, today_times=fill,
         rows=rows, next_name=namaz.NAMES[lang][next_key], next_at=namaz.hhmm(next_at), slug=slug,
+        ramazan_link=(ramazan.T[lang]["h1"].format(year=ramazan.YEAR, city=city_in), ramazan.path(slug, lang)),
         h1=N["h1"].format(city=city_in, date=label),
         cities=[(c[0], namaz.city_name(c[0], lang), namaz.path(c[0], lang)) for c in namaz.CITIES],
         title=N["title"].format(city=city_in, date=label),
@@ -1234,6 +1236,82 @@ def namaz_ru(request: Request, slug: str = namaz.DEFAULT):
 @app.get("/az/namaz-vaxti/{slug}", response_class=HTMLResponse)
 def namaz_az(request: Request, slug: str = namaz.DEFAULT):
     return namaz_page(request, "az", slug)
+
+
+# --- Календарь Рамазана (gapp/ramazan.py): имсак и ифтар по дням из того же расчёта, что и намаз ---
+def ramazan_page(request: Request, lang: str, slug: str = namaz.DEFAULT):
+    if slug not in namaz.BY_SLUG:
+        raise HTTPException(404)
+    if request.url.path.rstrip("/") != ramazan.path(slug, lang):      # /ramazan/baki → /ramazan
+        return RedirectResponse(ramazan.path(slug, lang), status_code=301)
+    L, R, year = config.I18N[lang], ramazan.T[lang], ramazan.YEAR
+    y = ramazan.YEARS[year]
+    today = namaz.today()
+
+    def label(d, weekday=False):
+        text = namaz.date_label(d, L["months"])
+        return f"{text} ({L['weekdays'][d.weekday()]})" if weekday else text
+
+    rows = []
+    for n, d in enumerate(ramazan.days(year), 1):
+        t = ramazan.day_times(slug, d)
+        rows.append({"n": n, "label": f"{L['weekdays'][d.weekday()]} {d.day:02d}.{d.month:02d}", "today": d == today,
+                     "qadr": n in ramazan.QADR, "times": {k: namaz.hhmm(v) for k, v in t.items()}})
+    first = rows[0]["times"]
+    city = namaz.city_name(slug, lang, "in")
+    start, bayram = label(y["start"]), f"{y['bayram'][0].day}–{label(y['bayram'][-1])}"
+    nights = [(n, R["night"].format(date=label(ramazan.night_before(year, n)))) for n in ramazan.QADR]
+    n27 = R["night"].format(date=label(ramazan.night_before(year, 27)))
+    state, num = ramazan.status(today, year)
+    link_name = namaz.T[lang]["section"]
+    fill = {"year": year, "city": city, "start": start, "bayram": bayram, "days": y["days"],
+            "city_gen": ramazan.city_gen(slug) if lang == "ru" else city}
+    if state == "before":
+        banner = R["before"].format(days=ramazan.days_word(num, lang), start=start)
+    elif state == "during":
+        t = rows[num - 1]["times"]
+        banner = R["during"].format(n=num, imsak=t["imsak"], iftar=t["iftar"])
+    elif state == "bayram":
+        banner = R["bayram_now"]
+    else:
+        banner = R["after"].format(year=year, link=link_name)
+    faq = [
+        (R["q_start"].format(**fill), R["a_start"].format(weekday=L["weekdays"][y["start"].weekday()], **fill)),
+        (R["q_bayram"].format(**fill), R["a_bayram"].format(**fill)),
+        (R["q_qadr"].format(**fill), R["a_qadr"].format(nights=", ".join(s for _, s in nights), n27=n27)),
+        (R["q_iftar"].format(**fill), R["a_iftar"].format(start=start, **{k: v for k, v in first.items()})),
+    ]
+    faq_ld = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+        {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq]}
+    with db.session() as conn:
+        views.count(conn, request, section="ramazan")
+    section = R["section"].format(year=year)
+    crumbs = [(section, ramazan.path(namaz.DEFAULT, lang))]
+    if slug != namaz.DEFAULT:
+        crumbs.append((namaz.city_name(slug, lang), ramazan.path(slug, lang)))
+    response = render(
+        request, "ramazan.html", lang, R=R, rows=rows, banner=banner, slug=slug, faq=faq, faq_ld=faq_ld,
+        start=start, bayram=bayram, nights=nights, n27=n27,
+        h1=R["h1"].format(**fill), title=R["title"].format(**fill), description=R["desc"].format(**fill),
+        namaz_link=(R["namaz"].format(city=city), namaz.path(slug, lang)),
+        cities=[(c[0], namaz.city_name(c[0], lang), ramazan.path(c[0], lang)) for c in namaz.CITIES],
+        canonical=ramazan.path(slug, lang), crumbs=crumbs,
+        alternates={code: ramazan.path(slug, code) for code in config.LANGS},
+    )
+    response.headers["Cache-Control"] = "public, max-age=600"
+    return response
+
+
+@app.get("/ramazan", response_class=HTMLResponse)
+@app.get("/ramazan/{slug}", response_class=HTMLResponse)
+def ramazan_ru(request: Request, slug: str = namaz.DEFAULT):
+    return ramazan_page(request, "ru", slug)
+
+
+@app.get("/az/ramazan", response_class=HTMLResponse)
+@app.get("/az/ramazan/{slug}", response_class=HTMLResponse)
+def ramazan_az(request: Request, slug: str = namaz.DEFAULT):
+    return ramazan_page(request, "az", slug)
 
 
 @app.get("/o-proekte", response_class=HTMLResponse)
@@ -1336,6 +1414,7 @@ def sitemap():
         urls.append(f"<url><loc>{config.SITE_URL}{L['main_news']}</loc></url>")
         urls.append(f"<url><loc>{config.SITE_URL}{L['info']}</loc></url>")
         urls += [f"<url><loc>{config.SITE_URL}{namaz.path(c[0], code)}</loc></url>" for c in namaz.CITIES]
+        urls += [f"<url><loc>{config.SITE_URL}{ramazan.path(c[0], code)}</loc></url>" for c in namaz.CITIES]
         urls.append(f"<url><loc>{config.SITE_URL}{L['digest']}</loc></url>")
         urls.append(f"<url><loc>{config.SITE_URL}{L['trends_path']}</loc></url>")
         urls += [f"<url><loc>{config.SITE_URL}{L['rubric']}{slug}</loc></url>" for slug, _ in L["rubrics"]]
