@@ -108,7 +108,7 @@ def _sun(jd: float) -> tuple[float, float]:
 
 
 def times(day: date, lat: float, lon: float) -> dict[str, datetime]:
-    """Время каждого намаза в этот день по бакинскому времени."""
+    """Время каждого намаза (и заход Солнца, sunset) в этот день по бакинскому времени."""
     jd = _julian(day) - lon / 360
 
     def noon(t):
@@ -135,7 +135,7 @@ def times(day: date, lat: float, lon: float) -> dict[str, datetime]:
     start = datetime(day.year, day.month, day.day, tzinfo=TZ)
     shift = 4 - lon / 15
     result = {}
-    for key in PRAYERS:
+    for key in (*PRAYERS, "sunset"):         # заход Солнца — для ифтара у суннитов (gapp/ramazan.py)
         minutes = math.floor((raw[key] + shift) * 60 + 0.5)
         result[key] = start + timedelta(minutes=minutes)
     return result

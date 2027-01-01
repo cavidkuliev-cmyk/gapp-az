@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block head %}<meta property="og:type" content="website">
+<script type="application/ld+json">{{ faq_ld | tojson }}</script>{% endblock %}
+{% block content %}
+<main class="info">
+<nav class="muted" aria-label="{{ L.crumbs }}"><a href="{{ L.home }}">{{ L.main }}</a>{% for name, path in crumbs[:-1] %} / <a href="{{ path }}">{{ name }}</a>{% endfor %}</nav>
+<h1>{{ h1 }}</h1>
+<p><b>{{ banner }}</b></p>
+<h2>{{ R.dates }}</h2>
+<table>
+<tr><th scope="row">{{ R.start_l }}</th><td>{{ start }}<br><span class="muted">{{ R.start_note }}</span></td></tr>
+<tr><th scope="row">{{ R.qadr_l }}</th><td>{% for n, s in nights %}{{ s }} ({{ n }}){% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+<tr><th scope="row">{{ R.qadr27_l }}</th><td>{{ n27 }}</td></tr>
+<tr><th scope="row">{{ R.bayram_l }}</th><td>{{ bayram }}<br><span class="muted">{{ R.bayram_note }}</span></td></tr>
+</table>
+<h2>{{ R.table }}</h2>
+<div class="scroll"><table class="wide">
+<tr><th scope="col">{{ R.day }}</th><th scope="col">{{ R.date }}</th><th scope="col" class="n">{{ R.imsak }}</th><th scope="col" class="n">{{ R.fajr }}</th><th scope="col" class="n">{{ R.iftar }}</th><th scope="col" class="n">{{ R.sunset }}</th></tr>
+{% for r in rows %}<tr{% if r.today %} class="on"{% endif %}><td class="n">{{ r.n }}{% if r.qadr %}&nbsp;★{% endif %}</td><th scope="row">{{ r.label }}</th><td class="n"><b>{{ r.times.imsak }}</b></td><td class="n">{{ r.times.fajr }}</td><td class="n"><b>{{ r.times.iftar }}</b></td><td class="n">{{ r.times.sunset }}</td></tr>
+{% endfor %}</table></div>
+<p class="muted">★ {{ R.qadr_l }}</p>
+<p class="muted" style="margin-top:14px">{{ R.note }}</p>
+<p><a href="{{ namaz_link[1] }}">{{ namaz_link[0] }} →</a></p>
+<h2>{{ R.faq }}</h2>
+{% for q, a in faq %}<h3>{{ q }}</h3>
+<p>{{ a }}</p>
+{% endfor %}
+<h2>{{ R.cities }}</h2>
+<ul class="cities">{% for s, name, path in cities %}<li>{% if s == slug %}<b>{{ name }}</b>{% else %}<a href="{{ path }}">{{ name }}</a>{% endif %}</li>{% endfor %}</ul>
+</main>
+{% endblock %}
