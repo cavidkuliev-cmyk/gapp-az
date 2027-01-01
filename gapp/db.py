@@ -249,6 +249,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         ("stories", "recap", "TEXT NOT NULL DEFAULT ''"),
         ("stories", "recap_at", "TEXT NOT NULL DEFAULT ''"),
         ("stories", "recap_sources", "INTEGER NOT NULL DEFAULT 0"),
+        # Версия пересказа (recap.VERSION): по ней короткие старые пересказы крупных сюжетов переписываются.
+        ("stories", "recap_v", "INTEGER NOT NULL DEFAULT 0"),
         # Улицы отключения, сопоставленные со справочником streets: [{"raw", "az", "ru", "slug"} или {"raw"}].
         ("outages", "streets_matched", "TEXT NOT NULL DEFAULT '[]'"),
         # Раздел английской новости (gapp/english.py).

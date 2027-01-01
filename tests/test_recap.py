@@ -176,3 +176,34 @@ def test_clean_drops_remarks_about_the_sources():
     assert recap.clean(raw) == TEXT
     keep = TEXT + " Министр выступил без подробностей о сроках."
     assert recap.clean(keep) == keep                     # о событии, а не об изданиях: оставляем
+
+
+def test_prompt_asks_for_five_to_eight_sentences():
+    assert "пять-восемь предложений" in recap.SYSTEM["ru"] and "что будет дальше" in recap.SYSTEM["ru"]
+    assert "beş-səkkiz cümlə" in recap.SYSTEM["az"]
+    long = ("Министр заявил о новом проекте. " * 35).strip()           # ~1100 знаков: длинный пересказ не режем
+    assert recap.clean(long) == long
+
+
+def test_old_short_recaps_of_big_stories_are_rewritten_only_when_queue_is_empty(conn, monkeypatch):
+    for n in range(1, 5):
+        add(conn, n, f"Президент принял делегацию из Турции в Баку {'днём вечером утром сегодня'.split()[n - 1]}")
+    add(conn, 1, "В Гяндже открыли новый мост через Куру")
+    add(conn, 2, "В Гяндже открыли новый мост через Куру сегодня")
+    big, small = story(conn, "делегацию"), story(conn, "мост")
+    assert big["source_count"] == 4 and small["source_count"] == 2
+    # Пересказы прежней версии (recap_v = 0), написанные до обновления.
+    conn.execute("UPDATE stories SET recap = 'Короткий старый пересказ о событии.', recap_at = ?, "
+                 "recap_sources = source_count", (recap.iso(NOW),))
+    conn.commit()
+    add(conn, 3, "В Шамахы прошёл фестиваль ковров")
+    add(conn, 4, "В Шамахы прошёл фестиваль ковров сегодня")
+    client = fake()
+    monkeypatch.setattr(config, "RECAP_PER_PASS", 1)
+    assert recap.run(conn, NOW, client)["recap"] == 1                      # сначала новый сюжет
+    assert story(conn, "ковров")["recap"] == TEXT and story(conn, "ковров")["recap_v"] == recap.VERSION
+    assert story(conn, "делегацию")["recap_v"] == 0
+    assert recap.run(conn, NOW, client)["recap"] == 1                      # очередь пуста: крупный старый
+    assert story(conn, "делегацию")["recap"] == TEXT and story(conn, "делегацию")["recap_v"] == recap.VERSION
+    assert recap.run(conn, NOW, client)["recap"] == 0                      # сюжет из 2 изданий не трогаем
+    assert story(conn, "мост")["recap"].startswith("Короткий")
