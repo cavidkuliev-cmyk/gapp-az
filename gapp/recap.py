@@ -10,8 +10,11 @@
   (не больше RECAP_REFRESH_UNTIL источников);
 - не больше RECAP_DAILY_LIMIT запросов за сутки и RECAP_PER_PASS за один обход;
 - старые сюжеты дописываются только за последние RECAP_BACKFILL_DAYS дней, свежие идут первыми;
-- короткие пересказы прежней версии переписываются только у сюжетов от RECAP_UPGRADE_MIN_SOURCES изданий
-  и только когда новых сюжетов в очереди нет, в пределах тех же лимитов.
+- пересказы прежней версии (короче, без своего заголовка) переписываются только у сюжетов от
+  RECAP_UPGRADE_MIN_SOURCES изданий и только когда новых сюжетов в очереди нет, в пределах тех же лимитов.
+
+Тем же запросом пишется свой заголовок сюжета (stories.recap_title, выключить: GAPP_RECAP_TITLE=0).
+Он идёт в <title>, H1 и разметку страницы сюжета вместо заголовка одного издания; лишних запросов нет.
 
 Работает, только если на сервере в .env есть ANTHROPIC_API_KEY. Выключить: GAPP_RECAP=0.
 
@@ -31,8 +34,9 @@ log = logging.getLogger("gapp.recap")
 MAX_ARTICLES = 6         # сколько статей сюжета показываем модели
 EXCERPT = 1200           # сколько знаков текста каждой статьи
 TEXT_LIMIT = 1400        # предел длины готового пересказа
-# Версия пересказа: 2 — пять-восемь предложений (что известно, кто что заявил, что дальше).
-VERSION = 2
+# Версия пересказа: 2 — пять-восемь предложений (что известно, кто что заявил, что дальше);
+# 3 — вместе с пересказом пишется свой заголовок сюжета (stories.recap_title).
+VERSION = 3
 
 SYSTEM = {
     "ru": (
@@ -48,8 +52,6 @@ SYSTEM = {
         "без прогнозов и без обращений к читателю. Используй только факты из присланных материалов, ничего не "
         "добавляй от себя. Не копируй предложения из материалов дословно, пиши своими словами. Если издания "
         "ни в чём не расходятся, ничего об этом не пиши. "
-        "Ответ: только текст пересказа обычным текстом, без заголовка, без примечаний, без пояснений "
-        "о материалах и без разметки Markdown."
     ),
     "az": (
         "Sən Gapp.az xəbər aqreqatorunun redaktorusan. Sənə eyni hadisə haqqında müxtəlif nəşrlərin bir neçə "
@@ -64,9 +66,30 @@ SYSTEM = {
         "oxucuya müraciət olmadan. Yalnız göndərilən materiallardakı faktlardan istifadə et, özündən heç nə "
         "əlavə etmə. Materiallardan cümlələri sözbəsöz köçürmə, öz sözlərinlə yaz. Nəşrlər heç nədə "
         "fərqlənmirsə, bu barədə heç nə yazma. "
-        "Cavab: yalnız xülasənin sadə mətni, başlıq, qeyd, materiallar haqqında izahat və Markdown işarələri olmadan."
     ),
 }
+
+# Формат ответа: только пересказ или свой заголовок плюс пересказ (GAPP_RECAP_TITLE).
+ANSWER = {
+    "ru": ("Ответ: только текст пересказа обычным текстом, без заголовка, без примечаний, без пояснений "
+           "о материалах и без разметки Markdown."),
+    "az": "Cavab: yalnız xülasənin sadə mətni, başlıq, qeyd, materiallar haqqında izahat və Markdown işarələri olmadan.",
+}
+ANSWER_TITLED = {
+    "ru": ("Кроме пересказа, напиши свой заголовок события для страницы Gapp.az: одна строка, от 40 до 110 знаков, "
+           "без точки в конце, без кавычек вокруг и без кликбейта. Не повторяй заголовок ни одного из материалов "
+           "дословно: скажи главное своими словами, с ключевым фактом, местом или цифрой. Только факты из "
+           "материалов. Ответ строго из двух строк, обычным текстом, без примечаний и без разметки Markdown:\n"
+           "ЗАГОЛОВОК: текст заголовка\nТЕКСТ: текст пересказа"),
+    "az": ("Xülasədən əlavə, Gapp.az səhifəsi üçün hadisənin öz başlığını yaz: bir sətir, 40-110 işarə, sonda nöqtə "
+           "olmadan, dırnaqsız və klikbeytsiz. Materialların heç birinin başlığını sözbəsöz təkrarlama: əsas olanı "
+           "öz sözlərinlə, əsas fakt, yer və ya rəqəmlə ifadə et. Yalnız materiallardakı faktlar. Cavab məhz iki "
+           "sətirdən ibarət olsun, sadə mətnlə, qeydsiz və Markdown işarələri olmadan:\n"
+           "BAŞLIQ: başlığın mətni\nMƏTN: xülasənin mətni"),
+}
+SYSTEM_TITLED = {lang: SYSTEM[lang] + ANSWER_TITLED[lang] for lang in SYSTEM}
+SYSTEM = {lang: SYSTEM[lang] + ANSWER[lang] for lang in SYSTEM}
+TITLE_MIN, TITLE_MAX = 25, 130
 
 
 def iso(dt: datetime) -> str:
@@ -160,21 +183,59 @@ def recheck_stored(conn) -> None:
     _rechecked = True
 
 
-def write_one(client: anthropic.Anthropic, articles, lang: str) -> str:
-    """Текст пересказа или пустая строка, если модель его не дала. Ошибки API пробрасываются наверх."""
+FIELD = re.compile(r"^\s*[*_#]*\s*(ЗАГОЛОВОК|ТЕКСТ|BAŞLIQ|BAŞLİQ|MƏTN|HEADLINE|TEXT)\s*[*_]*\s*:\s*[*_]*\s*(.*)$",
+                   re.IGNORECASE)
+_TITLE_KEYS = {"ЗАГОЛОВОК", "BAŞLIQ", "BAŞLİQ", "HEADLINE"}
+
+
+def _norm(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", text.lower()).split())
+
+
+def clean_title(value: str, source_titles=()) -> str:
+    """Свой заголовок или пустая строка: слишком короткий, длинный или совпавший с заголовком издания не берём."""
+    value = re.sub(r"[*_#`]+", "", value)
+    value = " ".join(value.split()).strip().strip('"«»“”').strip().rstrip(".").strip()
+    if not (TITLE_MIN <= len(value) <= TITLE_MAX):
+        return ""
+    if _norm(value) in {_norm(t) for t in source_titles}:
+        return ""
+    return value
+
+
+def parse(reply: str, source_titles=()) -> tuple[str, str]:
+    """(заголовок, текст) из ответа модели. Без полей весь ответ считается текстом пересказа без заголовка."""
+    fields, current = {}, None
+    for line in reply.splitlines():
+        m = FIELD.match(line)
+        if m:
+            current = "title" if m.group(1).upper() in _TITLE_KEYS else "text"
+            fields[current] = m.group(2)
+        elif current == "text" and line.strip():
+            fields["text"] += " " + line
+    if "text" not in fields:
+        return "", clean(reply)
+    return clean_title(fields.get("title", ""), source_titles), clean(fields["text"])
+
+
+def write_one(client: anthropic.Anthropic, articles, lang: str) -> tuple[str, str]:
+    """(свой заголовок, текст пересказа); пустые строки, если модель их не дала. Ошибки API пробрасываются наверх."""
+    system = SYSTEM_TITLED if config.RECAP_TITLE else SYSTEM
     response = client.messages.create(
         model=config.RECAP_MODEL,
         max_tokens=4000,
-        system=SYSTEM.get(lang, SYSTEM["ru"]),
+        system=system.get(lang, system["ru"]),
         output_config={"effort": "low"},
         messages=[{"role": "user", "content": build_prompt(articles)}],
     )
     if response.stop_reason != "end_turn":
         log.warning("пересказ не получен: stop_reason=%s", response.stop_reason)
-        return ""
-    text = "".join(b.text for b in response.content if b.type == "text")
-    text = clean(text)
-    return text if len(text) >= 80 else ""
+        return "", ""
+    reply = "".join(b.text for b in response.content if b.type == "text")
+    title, text = parse(reply, [a["title"] for a in articles])
+    if len(text) < 80:
+        return "", ""
+    return (title if config.RECAP_TITLE else ""), text
 
 
 def pending(conn, now: datetime) -> list:
@@ -189,7 +250,7 @@ def pending(conn, now: datetime) -> list:
 
 
 def upgradable(conn, now: datetime) -> list:
-    """Крупные сюжеты с коротким пересказом прежней версии, самые крупные первыми. Берутся, только когда
+    """Крупные сюжеты с пересказом прежней версии (короче или без своего заголовка), самые крупные первыми. Берутся, только когда
     новых сюжетов в очереди нет, поэтому новым пересказам не мешают и лимиты не превышают."""
     if config.RECAP_UPGRADE_MIN_SOURCES <= 0:
         return []
@@ -222,7 +283,7 @@ def run(conn, now: datetime, client: anthropic.Anthropic | None = None) -> dict:
     for row in todo:
         articles = load_articles(conn, row["id"])
         try:
-            text = write_one(client, articles, row["lang"])
+            title, text = write_one(client, articles, row["lang"])
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError):
             log.warning("пересказы: ключ ANTHROPIC_API_KEY не принят, проверьте его в .env")
             break
@@ -237,9 +298,11 @@ def run(conn, now: datetime, client: anthropic.Anthropic | None = None) -> dict:
             log.warning("пересказы: Claude API ответил HTTP %s (%s)", exc.status_code, exc.message[:200])
             break
         # Время ставим и при неудаче, чтобы не платить за один сюжет бесконечно. Прежний текст не стираем.
+        # Прежний свой заголовок тоже не стираем, если новый не получился.
         if text:
-            conn.execute("UPDATE stories SET recap = ?, recap_at = ?, recap_sources = ?, recap_v = ? WHERE id = ?",
-                         (text, iso(now), row["source_count"], VERSION, row["id"]))
+            conn.execute("UPDATE stories SET recap = ?, recap_title = CASE WHEN ? != '' THEN ? ELSE recap_title END, "
+                         "recap_at = ?, recap_sources = ?, recap_v = ? WHERE id = ?",
+                         (text, title, title, iso(now), row["source_count"], VERSION, row["id"]))
             stats["recap"] += 1
         else:
             conn.execute("UPDATE stories SET recap_at = ?, recap_sources = ?, recap_v = ? WHERE id = ?",
@@ -268,8 +331,12 @@ def main() -> None:
                 stats = run(conn, now)
             finally:
                 config.RECAP_PER_PASS, config.RECAP_ON = old
-            story = conn.execute("SELECT title, recap FROM stories WHERE id = ?", (todo[0]["id"],)).fetchone()
-            print(f"Сюжет: {story['title']}\nПересказ: {story['recap'] or '(не получен, см. сообщения выше)'}")
+            story = conn.execute("SELECT title, recap, recap_title FROM stories WHERE id = ?",
+                                 (todo[0]["id"],)).fetchone()
+            print(f"Сюжет: {story['title']}")
+            if story["recap_title"]:
+                print(f"Свой заголовок: {story['recap_title']}")
+            print(f"Пересказ: {story['recap'] or '(не получен, см. сообщения выше)'}")
             print(stats)
             return
         total, done = conn.execute(
@@ -281,7 +348,10 @@ def main() -> None:
         print(f"С пересказом: {done or 0} из {total} сюжетов от {config.RECAP_MIN_SOURCES} изданий")
         print(f"Запросов за сутки: {used_today(conn, now)} из {config.RECAP_DAILY_LIMIT}")
         print(f"Ждут пересказа: {len(pending(conn, now))}")
-        print(f"Ждут нового, длинного пересказа (от {config.RECAP_UPGRADE_MIN_SOURCES} изданий): "
+        titled = conn.execute("SELECT COUNT(*) FROM stories WHERE hidden = 0 AND recap_title != ''").fetchone()[0]
+        print("Свой заголовок:", "пишется" if config.RECAP_TITLE else "выключен (GAPP_RECAP_TITLE=0)",
+              f"· уже есть у {titled} сюжетов")
+        print(f"Ждут нового пересказа с заголовком (от {config.RECAP_UPGRADE_MIN_SOURCES} изданий): "
               f"{len(upgradable(conn, now))}")
 
 

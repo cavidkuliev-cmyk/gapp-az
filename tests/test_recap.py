@@ -207,3 +207,66 @@ def test_old_short_recaps_of_big_stories_are_rewritten_only_when_queue_is_empty(
     assert story(conn, "делегацию")["recap"] == TEXT and story(conn, "делегацию")["recap_v"] == recap.VERSION
     assert recap.run(conn, NOW, client)["recap"] == 0                      # сюжет из 2 изданий не трогаем
     assert story(conn, "мост")["recap"].startswith("Короткий")
+
+
+TITLED = ("ЗАГОЛОВОК: Президент Азербайджана обсудил с турецкой делегацией транспорт и энергетику\n"
+          "ТЕКСТ: " + TEXT)
+
+
+def test_own_headline_written_with_recap_and_shown_on_story_page(conn):
+    from gapp.web import app, story_path
+    add(conn, 1, "Президент принял делегацию из Турции в Баку")
+    add(conn, 2, "Президент принял делегацию из Турции в Баку сегодня")
+    client = fake(reply=TITLED)
+    assert recap.run(conn, NOW, client)["recap"] == 1
+    assert len(client.messages.calls) == 1                           # один запрос на заголовок и пересказ
+    assert "ЗАГОЛОВОК:" in client.messages.calls[0]["system"]
+    s = story(conn, "делегацию")
+    own = "Президент Азербайджана обсудил с турецкой делегацией транспорт и энергетику"
+    assert s["recap_title"] == own and s["recap"] == TEXT and s["title"] != own
+    page = TestClient(app).get(story_path(s)).text
+    assert f"<title>{own} | Gapp.az</title>" in page and f"<h1>{own}</h1>" in page
+    import json
+    assert f'"headline": {json.dumps(own)}' in page
+    assert "Президент принял делегацию из Турции в Баку" in page     # заголовки изданий остаются в списке
+    assert f"<news:title>{own}</news:title>" in TestClient(app).get("/news-sitemap.xml").text
+
+
+def test_az_headline_and_fallbacks(conn, monkeypatch):
+    add(conn, 9, "Prezident Türkiyə nümayəndə heyətini qəbul edib")
+    add(conn, 8, "Prezident Türkiyə nümayəndə heyətini qəbul edib - Bakıda")
+    az_text = ("Prezident Bakıda Türkiyə nümayəndə heyəti ilə görüşüb. Tərəflər nəqliyyat və enerji "
+               "layihələrini müzakirə ediblər.")
+    client = fake(reply="**BAŞLIQ:** «Prezident Bakıda Türkiyə heyəti ilə nəqliyyat və enerjini müzakirə edib.»\n"
+                        "**MƏTN:** " + az_text)
+    assert recap.run(conn, NOW, client)["recap"] == 1
+    assert client.messages.calls[0]["system"].startswith("Sən Gapp.az") and "BAŞLIQ:" in client.messages.calls[0]["system"]
+    s = story(conn, "heyətini")
+    assert s["recap_title"] == "Prezident Bakıda Türkiyə heyəti ilə nəqliyyat və enerjini müzakirə edib"
+    assert s["recap"] == az_text
+
+
+def test_parse_rejects_bad_headlines():
+    src = ["Президент принял делегацию из Турции в Баку"]
+    assert recap.parse(TEXT, src) == ("", TEXT)                                  # без полей: только пересказ
+    assert recap.parse("ЗАГОЛОВОК: Коротко\nТЕКСТ: " + TEXT, src) == ("", TEXT)  # слишком короткий
+    assert recap.parse("ЗАГОЛОВОК: Президент принял делегацию из Турции в Баку.\nТЕКСТ: " + TEXT, src)[0] == ""
+    title, text = recap.parse("ЗАГОЛОВОК: В Баку обсудили три соглашения с Турцией\nТЕКСТ: Первая часть.\n"
+                              "Вторая часть текста.", src)
+    assert title == "В Баку обсудили три соглашения с Турцией" and text == "Первая часть. Вторая часть текста."
+
+
+def test_headline_off_switch_and_old_title_kept(conn, monkeypatch):
+    add(conn, 1, "Президент принял делегацию из Турции в Баку")
+    add(conn, 2, "Президент принял делегацию из Турции в Баку сегодня")
+    assert recap.run(conn, NOW, fake(reply=TITLED))["recap"] == 1
+    own = story(conn, "делегацию")["recap_title"]
+    # Издания удвоились, новый ответ без заголовка: прежний свой заголовок не стираем.
+    add(conn, 3, "Президент принял делегацию из Турции в Баку днём")
+    add(conn, 4, "Президент принял делегацию из Турции в Баку вечером")
+    assert recap.run(conn, NOW, fake(reply=TEXT + " Подробности уточняются."))["recap"] == 1
+    assert story(conn, "делегацию")["recap_title"] == own
+    monkeypatch.setattr(config, "RECAP_TITLE", False)
+    client = fake(reply=TITLED)
+    assert recap.write_one(client, recap.load_articles(conn, story(conn, "делегацию")["id"]), "ru") == ("", TEXT)
+    assert "ЗАГОЛОВОК:" not in client.messages.calls[0]["system"]

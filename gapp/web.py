@@ -377,6 +377,11 @@ def _indexable_sql() -> str:
     return "source_count >= ? AND hidden = 0" + (" AND recap != ''" if config.INDEX_NEED_RECAP else "")
 
 
+def story_headline(item) -> str:
+    """Заголовок страницы сюжета: свой (написан вместе с «Кратко») или заголовок первого издания."""
+    return (item["recap_title"] if "recap_title" in item.keys() else "") or item["title"]
+
+
 def story_page(request: Request, slug_id: str):
     """Страница сюжета. Язык берётся из самого сюжета, чужой адрес перенаправляется."""
     slug, _, raw_id = slug_id.rpartition("-")
@@ -422,8 +427,9 @@ def story_page(request: Request, slug_id: str):
         og_image=item["image"] if item["image"] and not scrape.is_junk_media(item["image"]) else None,
         outage_links=outage_links, K=kesinti.T[item["lang"]], en_row=en_row,
         indexable=indexable, active_rubric=item["rubric"],
-        title=f"{item['title']} | Gapp.az",
-        description=meta_description(item["recap"] or item["summary"]) or item["title"],
+        headline=story_headline(item),
+        title=f"{story_headline(item)} | Gapp.az",
+        description=meta_description(item["recap"] or item["summary"]) or story_headline(item),
         canonical=story_path(item),
         robots="index, follow, max-image-preview:large" if indexable else "noindex, follow",
     )
@@ -1547,7 +1553,7 @@ def news_sitemap():
         f"<url><loc>{config.SITE_URL}{escape(story_path(r))}</loc><news:news><news:publication>"
         f"<news:name>Gapp.az</news:name><news:language>{r['lang']}</news:language></news:publication>"
         f"<news:publication_date>{r['first_at']}</news:publication_date>"
-        f"<news:title>{escape(r['title'])}</news:title></news:news></url>"
+        f"<news:title>{escape(story_headline(r))}</news:title></news:news></url>"
         for r in rows
     ]
     with db.session() as conn:
