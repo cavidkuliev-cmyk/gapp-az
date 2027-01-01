@@ -9,6 +9,11 @@ services:
       GAPP_GA_ID: ${GAPP_GA_ID-G-0PL703YY34}
       # Google AdSense (ID издателя ca-pub-…). Чтобы выключить, в .env строка GAPP_ADSENSE_ID= (пусто).
       GAPP_ADSENSE_ID: ${GAPP_ADSENSE_ID-ca-pub-2249777904040963}
+      # Коды подтверждения сайта в вебмастерах (только код из мета-тега). Пусто: тега нет.
+      # Яндекс Вебмастер подтверждён кодом по умолчанию; другой код: строка GAPP_YANDEX_VERIFY=... в .env.
+      GAPP_GOOGLE_VERIFY: ${GAPP_GOOGLE_VERIFY:-}
+      GAPP_BING_VERIFY: ${GAPP_BING_VERIFY:-}
+      GAPP_YANDEX_VERIFY: ${GAPP_YANDEX_VERIFY-d08f4ebde611d378}
       # Канал для блока «Подписаться в Telegram» на главной.
       GAPP_TELEGRAM_CHANNEL: ${GAPP_TELEGRAM_CHANNEL:-}
       # Фото и видео оригинала в автоблоге (по ссылке). Выключить: GAPP_BLOG_MEDIA=0.
