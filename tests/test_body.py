@@ -422,3 +422,20 @@ def test_list_items_kept_in_article_text():
     assert "• Мультфильмы тоже в списке" in text
     assert not any("Главная" in p or "Другая новость" in p or p.strip() in ("•", "1.") for p in text)
     assert text.index("Зарубежные фильмы") < text.index('2. "Одиссея" – режиссёр Кристофер Нолан.')
+
+
+def test_text_split_into_sibling_blocks_is_joined():
+    # Haqqin.az: текст статьи в нескольких <div class="block-text">, между ними фото.
+    html = f"""<html><head><title>Тарифы</title></head><body><div class="article-block">
+<div class="block-text"><p>Начало: бензин. {PARA}</p></div>
+<div class="block-photo"><img src="https://site.az/1.jpg"></div>
+<div class="block-text"><p>Середина: вода. {PARA}</p><p>{PARA}</p><p>{PARA}</p></div>
+<div class="block-photo"><img src="https://site.az/2.jpg"></div>
+<div class="block-text"><p>Конец: транспорт. {PARA}</p></div>
+</div><aside><div class="block-text"><p>Другие новости: {PARA}</p></div></aside></body></html>"""
+    text, media = scrape.article_content(html, "https://site.az/news/1")
+    paras = text.split("\n")
+    assert paras[0].startswith("Начало: бензин.")
+    assert paras[-1].startswith("Конец: транспорт.")
+    assert len(paras) == 5
+    assert [m["url"] for m in media] == ["https://site.az/1.jpg", "https://site.az/2.jpg"]

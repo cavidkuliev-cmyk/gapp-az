@@ -277,6 +277,8 @@ class _BodyParser(HTMLParser):
         self.blocks: dict[int, list[str]] = {}
         self.parents: dict[int, int] = {}        # блок -> внешний блок
         self.roots: set[int] = set()             # блоки <article> и <main>
+        self.classes: dict[int, str] = {}        # блок -> его class (ищем соседние куски текста)
+        self.chrome_blocks: set[int] = set()     # блоки внутри меню, подвала, боковой колонки
         self.media: list[tuple[int, str, str, int]] = []  # (блок, image|video, адрес, номер абзаца)
         self.media_alt: dict[int, str] = {}      # номер в media -> подпись alt картинки
         self.author_media: set[int] = set()      # номера в media внутри блока автора
@@ -352,6 +354,9 @@ class _BodyParser(HTMLParser):
             self._next += 1
             block = self._next
             self.parents[block] = self._block()
+            self.classes[block] = " ".join((a.get("class") or "").split())
+            if self._chrome:
+                self.chrome_blocks.add(block)
             if tag in ("article", "main"):
                 self.roots.add(block)
         self.stack.append((tag, block))
@@ -667,9 +672,17 @@ def article_content(html: str, base_url: str = "", limit: int = 30000) -> tuple[
         best = choose(blocks)
     if best is None and blocks:
         best = max(blocks, key=lambda block: sum(len(p) for p in blocks[block]))
+    parts = [best] if best is not None else []
+    if best is not None and blocks is parser.blocks and parser.classes.get(best):
+        # Текст разбит на соседние блоки с тем же классом, а между ними фото (Haqqin.az:
+        # несколько <div class="block-text"> подряд). Берём все такие куски по порядку.
+        parent, cls = parser.parents.get(best, 0), parser.classes[best]
+        parts = sorted(b for b in blocks if b == best or (
+            parser.parents.get(b, 0) == parent and parser.classes.get(b) == cls
+            and b not in parser.chrome_blocks))
     if best is not None:
         if not text:
-            text = "\n".join(blocks[best])
+            text = "\n".join(p for b in parts for p in blocks[b])
         # Корень статьи: ближайший <article> или <main> над блоком с текстом, иначе внешний блок.
         chain = [best]
         while parser.parents.get(chain[-1]):
@@ -685,14 +698,14 @@ def article_content(html: str, base_url: str = "", limit: int = 30000) -> tuple[
 
         def under_text(block: int) -> bool:
             while block:
-                if block == best:
+                if block in parts:
                     return True
                 block = parser.parents.get(block, 0)
             return False
 
         # После конца текста вне блока статьи часто идёт лента карточек «другие новости»:
         # если там три фото и больше, это не фото статьи, а одно-два фото оставляем.
-        text_end = last_seq.get(best, 0)
+        text_end = max(last_seq.get(b, 0) for b in parts)
         names = _author_names(meta) | {_norm_name(n) for n in parser.author_names}
         names.discard("")
         slugs = {_norm_slug(s) for s in parser.author_slugs}
