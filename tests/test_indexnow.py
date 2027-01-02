@@ -100,3 +100,17 @@ def test_key_file_served(conn):
     assert r.status_code == 200 and r.text == key and r.headers["content-type"].startswith("text/plain")
     assert client.get("/robots.txt").text.startswith("User-agent")
     assert client.get("/other.txt").status_code in (404, 410)
+
+
+def test_refusal_reason_is_kept(conn):
+    story(conn, 1)
+
+    def handler(request):
+        if request.url.host == "www.bing.com":
+            return httpx.Response(403, json={"code": "UserForbiddedToAccessSite", "message": "Key not valid"})
+        return httpx.Response(202)
+    assert indexnow.run(conn, httpx.Client(transport=httpx.MockTransport(handler)), NOW) == {"indexnow": 1}
+    last = json.loads(conn.execute("SELECT value FROM meta WHERE key = 'indexnow_last'").fetchone()[0])
+    assert last["result"]["https://www.bing.com/indexnow"].startswith("403 ")
+    assert "UserForbiddedToAccessSite" in last["result"]["https://www.bing.com/indexnow"]
+    assert last["result"]["https://yandex.com/indexnow"] == "202"
