@@ -71,6 +71,9 @@ def submit(client: httpx.Client, key: str, urls: list[str]) -> dict[str, str]:
         try:
             resp = client.post(endpoint, json=payload, timeout=20)
             result[endpoint] = str(resp.status_code)
+            if resp.status_code not in (200, 202) and resp.text.strip():
+                # Причина отказа из ответа поисковика, коротко: видна в проверке python -m gapp.indexnow.
+                result[endpoint] += " " + " ".join(resp.text.split())[:300]
         except httpx.HTTPError as exc:
             result[endpoint] = f"error: {type(exc).__name__}"
     return result
@@ -87,7 +90,7 @@ def run(conn, client: httpx.Client, now: datetime) -> dict:
         return stats
     key = get_key(conn)
     result = submit(client, key, [story_url(r) for r in rows])
-    ok = any(code in ("200", "202") for code in result.values())
+    ok = any(code.split(" ", 1)[0] in ("200", "202") for code in result.values())
     _set_meta(conn, "indexnow_last", json.dumps({"at": iso(now), "urls": len(rows), "result": result}))
     if ok:
         conn.executemany("INSERT OR IGNORE INTO indexnow_sent(story_id, sent_at) VALUES(?, ?)",
