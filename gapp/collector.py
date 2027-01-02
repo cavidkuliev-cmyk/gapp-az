@@ -13,7 +13,7 @@ import feedparser
 import httpx
 import yaml
 
-from . import blog, config, db, digest, english, facebook, info, instagram, netclient, outages, recap, scrape, streets, telegram, trends, videos
+from . import blog, config, db, digest, english, facebook, indexnow, info, instagram, netclient, outages, recap, scrape, streets, telegram, trends, videos
 from .textutil import (
     LANGS,
     canonical_url,
@@ -546,6 +546,10 @@ def collect_once(conn: sqlite3.Connection, client: httpx.Client | None = None) -
             stats.update(blog.run(conn, client, now_utc(), robots=robots))
         except Exception:  # сбой блогов не должен мешать сбору новостей
             log.exception("блоги упали")
+        try:
+            stats.update(indexnow.run(conn, client, now_utc()))
+        except Exception:  # сбой IndexNow не должен мешать сбору новостей
+            log.exception("IndexNow упал")
     finally:
         if own_client:
             client.close()
