@@ -261,3 +261,12 @@ def test_cyber_sources_in_file():
     kiber = [s for s in blog.load_sources() if s["blog"] == "kiber"]
     assert len(kiber) == 10 and {s["lang"] for s in kiber} == {"en", "ru"}
     assert not any(bad in s["feed"] for s in kiber for bad in ("darkwebinformer", "ransomware.live", "bleepingcomputer"))
+
+
+def test_author_photos_are_junk():
+    """Road & Track и Car and Driver кладут фото автора в /rover/profile_photos/: это не фото статьи."""
+    from gapp import scrape
+    assert scrape.is_junk_media("https://hips.hearstapps.com/rover/profile_photos/c699fee6-b1d9_1661780619.file?fill=1:1&resize=120:*")
+    assert scrape.is_junk_media("https://site.example/img/headshots/john-doe.jpg")
+    assert not scrape.is_junk_media("https://hips.hearstapps.com/hmg-prod/images/dwburnett-pevoty-tesla-web-2-4-67291b5f865a7.jpg")
+    assert not scrape.is_junk_media("https://www.carscoops.com/img/gallery/jaos/l-intro-1798573405.jpg")

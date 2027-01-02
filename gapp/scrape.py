@@ -489,6 +489,8 @@ _JUNK_MEDIA = re.compile(
     r"logo|icon|avatar|sprite|banner|pixel|spacer|blank|emoji|counter|/ads?/|/adv/|advert|reklam|"
     r"share|_btn|btn_|button|print|whatsapp|telegram|facebook|twitter|social|rss|arrow|bullet|"
     r"placeholder|loading|loader|noimage|no-image|default[-_.]|/thunk_|/bnrs?/|/banners?/|/authors?/|/assets/images/|"
+    # Фото авторов: /rover/profile_photos/ (Hearst: Road & Track, Car and Driver), headshot, byline.
+    r"profile[-_]?(?:photo|pic|image)s?|/profiles?/|headshot|byline|/contributors?/|"
     r"(?<!\d)(?:300x250|300x600|728x90|970x90|970x250|240x400|160x600|468x60|320x50|320x100)(?!\d)", re.I)
 
 
