@@ -55,6 +55,8 @@ services:
       # Автоблог /blog/avto: пересказы и переводы пресс-релизов (источники в blogs.yaml). Выключить: GAPP_BLOG=0.
       GAPP_BLOG: ${GAPP_BLOG:-1}
       GAPP_BLOG_DAILY_LIMIT: ${GAPP_BLOG_DAILY_LIMIT:-40}
+      # IndexNow: сообщать Bing и Яндексу о новых сюжетах, открытых для поиска. Выключить: GAPP_INDEXNOW=0.
+      GAPP_INDEXNOW: ${GAPP_INDEXNOW:-1}
       # Фото и видео оригинала в автоблоге (по ссылке). Выключить: GAPP_BLOG_MEDIA=0 (и у web тоже).
       GAPP_BLOG_MEDIA: ${GAPP_BLOG_MEDIA:-1}
       # Сайты, чьи статьи берутся через другой сервер (защита Oxu.az проверяет сеть Hetzner).

@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import admin, bayram, config, db, digest, info, kesinti, namaz, ramazan, scrape, textutil, trends, views
+from . import admin, bayram, config, db, digest, indexnow, info, kesinti, namaz, ramazan, scrape, textutil, trends, views
 from .textutil import slugify
 
 BAKU = timezone(timedelta(hours=4))
@@ -374,7 +374,7 @@ def story_indexable(item) -> bool:
 
 def _indexable_sql() -> str:
     """То же условие для карт сайта (параметр запроса: INDEX_MIN_SOURCES)."""
-    return "source_count >= ? AND hidden = 0" + (" AND recap != ''" if config.INDEX_NEED_RECAP else "")
+    return db.indexable_sql()
 
 
 def story_headline(item) -> str:
@@ -1609,3 +1609,13 @@ def healthz():
     with db.session() as conn:
         conn.execute("SELECT 1").fetchone()
     return "ok"
+
+
+@app.get("/{name}.txt", response_class=PlainTextResponse, include_in_schema=False)
+def indexnow_key(name: str):
+    """Файл ключа IndexNow: Bing и Яндекс проверяют по нему, что адреса прислал владелец сайта."""
+    with db.session() as conn:
+        key = indexnow.get_key(conn, create=False)
+    if not key or name != key:
+        raise HTTPException(404)
+    return key

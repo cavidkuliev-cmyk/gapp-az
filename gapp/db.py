@@ -190,6 +190,10 @@ CREATE TABLE IF NOT EXISTS blog_posts (  -- блоги /blog/... (gapp/blog.py):
     hidden INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS blog_posts_list ON blog_posts(blog, status, done_at DESC);
+CREATE TABLE IF NOT EXISTS indexnow_sent (  -- сюжеты, о которых уже сообщили Bing и Яндексу (gapp/indexnow.py)
+    story_id INTEGER PRIMARY KEY,
+    sent_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS seen_urls (
     url TEXT PRIMARY KEY,
     seen_at TEXT NOT NULL
@@ -270,6 +274,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS articles_body_todo ON articles(published_at DESC) "
                  "WHERE body_status = ''")
     conn.commit()
+
+
+def indexable_sql() -> str:
+    """Условие «сюжет открыт для поиска» для запросов к stories (параметр: config.INDEX_MIN_SOURCES)."""
+    return "source_count >= ? AND hidden = 0" + (" AND recap != ''" if config.INDEX_NEED_RECAP else "")
 
 
 @contextmanager

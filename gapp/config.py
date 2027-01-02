@@ -228,6 +228,14 @@ VERIFY = {name: code for name, code in (
     ("yandex-verification", clean_verify(os.environ.get("GAPP_YANDEX_VERIFY", ""))),
 ) if code}
 
+# IndexNow: сборщик сообщает Bing и Яндексу о новых сюжетах, открытых для поиска.
+# Ключ создаётся сам и хранится в базе, файл ключа отдаёт сайт (/<ключ>.txt). Выключить: GAPP_INDEXNOW=0.
+INDEXNOW_ON = os.environ.get("GAPP_INDEXNOW", "1") in ("1", "true", "yes")
+INDEXNOW_ENDPOINTS = [u.strip() for u in os.environ.get(
+    "GAPP_INDEXNOW_ENDPOINTS", "https://www.bing.com/indexnow,https://yandex.com/indexnow").split(",") if u.strip()]
+INDEXNOW_HOURS = int(os.environ.get("GAPP_INDEXNOW_HOURS", "48"))    # сообщаем только о сюжетах не старше
+INDEXNOW_BATCH = int(os.environ.get("GAPP_INDEXNOW_BATCH", "500"))   # адресов за один обход
+
 # Показывать ли на страницах новостей полный текст, фото и видео. Общий выключатель;
 # отдельному источнику показ отключается в sources.yaml строкой `full_text: false`.
 SHOW_FULL_TEXT = os.environ.get("GAPP_SHOW_FULL_TEXT", "1") not in ("0", "false", "no", "")
